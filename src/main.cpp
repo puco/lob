@@ -290,8 +290,6 @@ int runDefaultBrowser(const QString &mode)
     return 0;
 }
 
-/// KDBusService hands us the inbound activation token via the environment and
-/// clears it once the signal returns, so it has to be taken synchronously --
 /// Written once and printed either to stdout on request or to stderr when the
 /// command line made no sense, so the two can never describe different programs.
 void printUsage(QTextStream &out)
@@ -317,6 +315,8 @@ void printUsage(QTextStream &out)
                           "  --help              print this\n");
 }
 
+/// KDBusService hands us the inbound activation token via the environment and
+/// clears it once the signal returns, so it has to be taken synchronously --
 /// any queued call or nested event loop would lose it.
 QString takeActivationToken()
 {
@@ -424,10 +424,22 @@ int main(int argc, char *argv[])
     // Registering before doing any real work means a second `lob <url>` hands
     // its arguments to the running daemon and exits without ever building a
     // QML engine.
+    //
+    // The token was taken out of the environment before QApplication existed,
+    // so nothing could spend it on a window of ours. But when a daemon already
+    // owns the name, KDBusService forwards the token by reading it from that
+    // same environment -- without it there, every link that reaches the daemon
+    // through Exec= arrives with no token, and the browser opens behind
+    // whatever the link was clicked in. So it goes back for the constructor,
+    // and comes out again if this process turns out to be the daemon.
+    if (!inboundToken.isEmpty()) {
+        qputenv("XDG_ACTIVATION_TOKEN", inboundToken.toUtf8());
+    }
     KDBusService service(KDBusService::Unique);
     if (!service.isRegistered()) {
         return 0;
     }
+    qunsetenv("XDG_ACTIVATION_TOKEN");
 
     Lob::Controller controller;
     controller.setDaemonMode(daemonMode);

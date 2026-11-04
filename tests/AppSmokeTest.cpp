@@ -1,6 +1,9 @@
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDir>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QFile>
@@ -231,6 +234,56 @@ private Q_SLOTS:
         QCOMPARE(urls.size(), 2);
         QVERIFY(urls.contains(QStringLiteral("https://first.example/")));
         QVERIFY(urls.contains(QStringLiteral("https://second.example/")));
+    }
+
+    void forwardedLinkKeepsItsActivationToken()
+    {
+        // With a daemon running, a click reaches it through a second process
+        // started from Exec=, and the token has to survive the hop. It once
+        // did not: main() took the token out of the environment before
+        // KDBusService looked there to forward it, so every link but the one
+        // that started the daemon opened its browser in the background.
+        const QString apps = home.filePath(QStringLiteral("data/applications"));
+        const QString config = home.filePath(QStringLiteral("config/lob"));
+        QVERIFY(QDir().mkpath(apps));
+        QVERIFY(QDir().mkpath(config));
+        QFile desktop(apps + QStringLiteral("/lob-test-browser.desktop"));
+        QVERIFY(desktop.open(QIODevice::WriteOnly));
+        desktop.write("[Desktop Entry]\nType=Application\nName=Lob test browser\nCategories=WebBrowser;\nExec=\"");
+        desktop.write((QCoreApplication::applicationDirPath() + QStringLiteral("/LaunchRecorder")).toUtf8());
+        desktop.write("\" %U\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n");
+        desktop.close();
+        QFile rules(config + QStringLiteral("/rules.json"));
+        QVERIFY(rules.open(QIODevice::WriteOnly));
+        rules.write("{\"version\":1,\"holdMs\":0,\"fallbackTarget\":\"lob-test-browser.desktop\"}");
+        rules.close();
+        auto env = environment();
+        env.insert(QStringLiteral("LOB_TEST_OUTPUT"), home.filePath(QStringLiteral("forwarded.jsonl")));
+
+        QProcess daemon;
+        daemon.setProcessEnvironment(env);
+        daemon.setProcessChannelMode(QProcess::MergedChannels);
+        daemon.start(QStringLiteral(LOB_TEST_BINARY), {QStringLiteral("--daemon")});
+        QVERIFY(daemon.waitForStarted());
+        const auto stopDaemon = qScopeGuard([&daemon] {
+            daemon.terminate();
+            if (!daemon.waitForFinished(2000)) { daemon.kill(); daemon.waitForFinished(); }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(QDBusConnection::sessionBus().interface()->isServiceRegistered(
+                                     QStringLiteral("io.github.puco.lob")), 10000);
+
+        QProcess forwarder;
+        env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), QStringLiteral("forwarded-token"));
+        forwarder.setProcessEnvironment(env);
+        forwarder.start(QStringLiteral(LOB_TEST_BINARY), {QStringLiteral("https://forwarded.example/")});
+        QVERIFY(forwarder.waitForFinished(10000));
+        QCOMPARE(forwarder.exitCode(), 0);
+
+        // The daemon's own account of the launch: off Wayland it neither mints
+        // nor drops a token, so this is exactly what arrived over the bus.
+        QByteArray output;
+        QTRY_VERIFY2_WITH_TIMEOUT((output += daemon.readAll()).contains("launching"), output.constData(), 10000);
+        QVERIFY2(output.contains("with the token passed in"), output.constData());
     }
 };
 QTEST_GUILESS_MAIN(AppSmokeTest)

@@ -8,6 +8,11 @@ items by indenting the following lines.
 
 ## Unreleased
 
+- While the daemon runs, a link now brings its browser to the front however
+  it was clicked. A link that reached the daemon through a second `lob`
+  process lost its activation token on the way, so the browser opened behind
+  the app the link was clicked in.
+
 ## 0.5.1 - 2026-11-04
 
 Nothing changes in Lob itself; this release is about its release notes.
