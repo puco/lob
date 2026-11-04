@@ -81,7 +81,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<EOF
+          # This version's CHANGELOG.md section goes first. It is written to a
+          # file rather than into the heredoc below, which would expand any
+          # backtick or $ in it. check-version.sh has already proved the section
+          # exists. Wrapped lines are joined, because GitHub renders every
+          # newline in release notes as a line break.
+          awk -v v="${{ steps.version.outputs.version }}" '
+            function flush() { if (line != "") print line; line = "" }
+            /^## / { if (found) exit; found = ($2 == v); next }
+            !found { next }
+            /^[ \t]*$/ { flush(); print ""; next }
+            /^- / { flush(); line = $0; next }
+            { sub(/^[ \t]+/, ""); line = (line == "" ? $0 : line " " $0) }
+            END { flush() }
+          ' CHANGELOG.md > notes.md
+
+          cat >> notes.md <<EOF
           ## Install
 
           On Arch, build the attached package directly -- its PKGBUILD carries

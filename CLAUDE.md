@@ -22,12 +22,14 @@ tests/run-under-compositor.sh --test-dir build --output-on-failure   # adds the 
 CI (`.github/workflows/ci.yml`, run in an Arch container) also runs these checks, and they are easy to break:
 
 ```bash
-./packaging/check-version.sh                  # version in CMakeLists.txt matches metainfo, PKGBUILD and Fedora spec
+./packaging/check-version.sh                  # version in CMakeLists.txt matches metainfo, PKGBUILD, Fedora spec and CHANGELOG.md
 ./Messages.sh && git diff --exit-code po/lob.pot   # rerun Messages.sh after adding or changing any i18n() string (C++ or QML)
 msgfmt -c --check-format -o /dev/null po/de/lob.po # a catalogue that drops a %N placeholder fails the build
 ```
 
 When a PKGBUILD changes, regenerate its `.SRCINFO` with `makepkg --printsrcinfo > .SRCINFO`. CI diffs the two. The release steps are in `RELEASING.md`.
+
+Add user-facing changes under `## Unreleased` in `CHANGELOG.md` as part of the change. `packaging/release.py <version>` turns that section into the release and generates the metainfo `<release>`, the Fedora `%changelog` and the GitHub release notes from it, so don't edit those by hand for a new version.
 
 For debugging, use `QT_LOGGING_RULES="lob.*=true"` (categories `lob.controller`, `lob.picker`, `lob.default`, …). On Arch, Qt logs to the journal, so read it with `journalctl --user -f`. `LOB_NO_LAYERSHELL=1` runs the picker as an ordinary window. Use `lob --list` and `lob --explain <url>` to inspect what discovery and the rules do.
 

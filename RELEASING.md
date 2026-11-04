@@ -1,24 +1,40 @@
 # Releasing
 
 The version lives in `CMakeLists.txt` and is mirrored into
-`data/io.github.puco.lob.metainfo.xml`, `packaging/aur/lob/PKGBUILD` and
-`packaging/fedora/lob.spec`. Nothing can reference CMake from those files, so
-`packaging/check-version.sh` fails the build when they drift. CI runs it, and so
-does the release workflow before it publishes anything.
+`data/io.github.puco.lob.metainfo.xml`, `packaging/aur/lob/PKGBUILD`,
+`packaging/fedora/lob.spec` and the newest heading in `CHANGELOG.md`. Nothing can
+reference CMake from those files, so `packaging/check-version.sh` fails the
+build when they drift. CI runs it, and so does the release workflow before it
+publishes anything.
+
+## Release notes
+
+`CHANGELOG.md` is the only place release notes are written. Add user-facing
+changes under `## Unreleased` as they land: a summary paragraph first, then one
+`- ` item per change. The AppStream `<release>` entry, the Fedora `%changelog`
+and the GitHub release notes are all generated from it.
 
 ## Cutting a release
 
-1. Bump the version in the four places and confirm they agree:
+1. Prepare the release:
 
    ```bash
-   ./packaging/check-version.sh
+   packaging/release.py 0.6          # --date YYYY-MM-DD to override today
    ```
 
-   Add a matching `<release>` entry to the metainfo with today's date, and a
-   `%changelog` entry to the Fedora spec -- rpmbuild rejects a changelog whose
-   weekday does not match its date, so check the day rather than guessing it.
-   Regenerate `packaging/aur/lob/.SRCINFO` with `makepkg --printsrcinfo`
-   after updating the PKGBUILD. CI checks that both agree.
+   This turns `## Unreleased` into `## 0.6 - <date>` with a fresh empty
+   `Unreleased` above it, bumps the version in the four other places, resets
+   `pkgrel` and `Release` to 1, adds the metainfo `<release>` and a `%changelog`
+   entry (one line per item, its first sentence, with the weekday rpmbuild
+   insists on computed from the date), regenerates `packaging/aur/lob/.SRCINFO`
+   and runs `check-version.sh`. It does not commit.
+
+   If `Unreleased` is empty, it instead drafts that section from the commit
+   subjects since the last tag and stops. Rewrite the draft for users, then
+   run it again.
+
+   Review the result with `git diff`. The generated text is a starting point;
+   edit the metainfo or spec entries by hand if a line reads badly.
 
 2. Commit, tag and push. The tag must match the declared version or the
    release workflow refuses to run:
