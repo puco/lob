@@ -6,7 +6,7 @@
 # Fedora 42 and later have them.
 
 Name:           lob
-Version:        0.5.1
+Version:        0.5.2
 Release:        1%{?dist}
 Summary:        Choose which browser opens each link
 
@@ -110,6 +110,10 @@ PDFs, and refuses URLs carrying embedded credentials.
 %{_userunitdir}/lob.service
 
 %changelog
+* Wed Nov 04 2026 puco <puco@users.noreply.github.com> - 0.5.2-1
+- While the daemon runs, a link now brings its browser to the front however it
+  was clicked
+
 * Wed Nov 04 2026 puco <puco@users.noreply.github.com> - 0.5.1-1
 - Every release now has notes on its GitHub release page, taken from a changelog
   kept in the repository

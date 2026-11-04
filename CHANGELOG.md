@@ -8,6 +8,10 @@ items by indenting the following lines.
 
 ## Unreleased
 
+## 0.5.2 - 2026-11-04
+
+A fix to focus while the daemon runs.
+
 - While the daemon runs, a link now brings its browser to the front however
   it was clicked. A link that reached the daemon through a second `lob`
   process lost its activation token on the way, so the browser opened behind
