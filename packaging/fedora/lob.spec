@@ -6,7 +6,7 @@
 # Fedora 42 and later have them.
 
 Name:           lob
-Version:        0.5
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Choose which browser opens each link
 
@@ -110,6 +110,10 @@ PDFs, and refuses URLs carrying embedded credentials.
 %{_userunitdir}/lob.service
 
 %changelog
+* Wed Nov 04 2026 puco <puco@users.noreply.github.com> - 0.5.1-1
+- Every release now has notes on its GitHub release page, taken from a changelog
+  kept in the repository
+
 * Tue Sep 22 2026 puco <puco@users.noreply.github.com> - 0.5-1
 - Bring the browser to the front after the hold bar, not only after the picker
 - Edit the right rule from the settings window's dropdowns

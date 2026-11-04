@@ -8,6 +8,13 @@ items by indenting the following lines.
 
 ## Unreleased
 
+## 0.5.1 - 2026-11-04
+
+Nothing changes in Lob itself; this release is about its release notes.
+
+- Every release now has notes on its GitHub release page, taken from a
+  changelog kept in the repository.
+
 ## 0.5 - 2026-09-22
 
 A release of fixes, most of all to focus.

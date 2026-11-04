@@ -120,6 +120,16 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.5.1" date="2026-11-04">
+      <description>
+        <p>Nothing changes in Lob itself; this release is about its release
+        notes.</p>
+        <ul>
+          <li>Every release now has notes on its GitHub release page, taken from
+          a changelog kept in the repository.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5" date="2026-09-22">
       <description>
         <p>A release of fixes, most of all to focus.</p>
