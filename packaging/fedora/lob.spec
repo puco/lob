@@ -6,7 +6,7 @@
 # Fedora 42 and later have them.
 
 Name:           lob
-Version:        0.5.2
+Version:        0.6
 Release:        1%{?dist}
 Summary:        Choose which browser opens each link
 
@@ -111,6 +111,15 @@ PDFs, and refuses URLs carrying embedded credentials.
 %{_userunitdir}/lob.service
 
 %changelog
+* Tue Dec 01 2026 puco <puco@users.noreply.github.com> - 0.6-1
+- A link a rule or a memory opens after the countdown brings the browser to the
+  front again
+- The countdown overlay no longer activates itself with the link's activation
+  token, so the token reaches the browser unused
+- "QT_LOGGING_RULES=lob.activation=true" logs whether each link arrived with
+  an activation token, to tell apart a focus problem in Lob from one in the app
+  the link came from
+
 * Wed Nov 04 2026 puco <puco@users.noreply.github.com> - 0.5.2-1
 - While the daemon runs, a link now brings its browser to the front however it
   was clicked

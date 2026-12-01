@@ -120,6 +120,23 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="0.6" date="2026-12-01">
+      <description>
+        <p>The browser comes to the front again after the countdown.</p>
+        <ul>
+          <li>A link a rule or a memory opens after the countdown brings the
+          browser to the front again. When the app the link came from passed no
+          activation token, only the first such link after the daemon started
+          was raised; every later one opened behind the window you clicked
+          in.</li>
+          <li>The countdown overlay no longer activates itself with the link's
+          activation token, so the token reaches the browser unused.</li>
+          <li>"QT_LOGGING_RULES=lob.activation=true" logs whether each link
+          arrived with an activation token, to tell apart a focus problem in Lob
+          from one in the app the link came from.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-11-04">
       <description>
         <p>A fix to focus while the daemon runs.</p>

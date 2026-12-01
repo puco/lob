@@ -8,13 +8,17 @@ items by indenting the following lines.
 
 ## Unreleased
 
+## 0.6 - 2026-12-01
+
+The browser comes to the front again after the countdown.
+
 - A link a rule or a memory opens after the countdown brings the browser to
   the front again. When the app the link came from passed no activation token,
   only the first such link after the daemon started was raised;
   every later one opened behind the window you clicked in.
 - The countdown overlay no longer activates itself with the link's activation
   token, so the token reaches the browser unused.
-- `QT_LOGGING_RULES="lob.activation=true"` logs whether each link arrived with
+- `QT_LOGGING_RULES=lob.activation=true` logs whether each link arrived with
   an activation token, to tell apart a focus problem in Lob from one in the
   app the link came from.
 
