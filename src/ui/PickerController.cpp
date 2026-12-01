@@ -554,6 +554,7 @@ void PickerController::holdCompleted()
     // hidePicker() is deliberately not called here: runDecision() hides the
     // window itself once the launch has gone through. Unmapping the surface
     // first loses the activation token that is still being minted from it.
+    qCDebug(LOG_PICKER) << "countdown expired";
     runDecision();
 }
 
@@ -612,6 +613,7 @@ void PickerController::choose(int index, bool privateWindow, int scope)
         return;
     }
 
+    qCDebug(LOG_PICKER) << "browser chosen in picker";
     startLaunch(target, privateWindow, static_cast<MemoryScope>(scope));
 }
 

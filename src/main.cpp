@@ -11,6 +11,7 @@
 
 #include <QApplication>
 #include <QQuickStyle>
+#include <QLoggingCategory>
 #include <QTextStream>
 #include <QUrl>
 #include <QTimer>
@@ -22,6 +23,8 @@
 
 namespace
 {
+
+Q_LOGGING_CATEGORY(LOG_ACTIVATION, "lob.activation")
 
 void setupIdentity()
 {
@@ -318,9 +321,10 @@ void printUsage(QTextStream &out)
 /// KDBusService hands us the inbound activation token via the environment and
 /// clears it once the signal returns, so it has to be taken synchronously --
 /// any queued call or nested event loop would lose it.
-QString takeActivationToken()
+QString takeActivationToken(const char *route)
 {
     const QString token = qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+    qCDebug(LOG_ACTIVATION) << route << (token.isEmpty() ? "without incoming token" : "with incoming token");
     if (!token.isEmpty()) {
         qunsetenv("XDG_ACTIVATION_TOKEN");
     }
@@ -397,7 +401,7 @@ int main(int argc, char *argv[])
         return flag == QLatin1String("--forget") ? runForget(rawArgs.at(index + 1)) : runExplain(rawArgs.at(index + 1));
     }
 
-    const QString inboundToken = takeActivationToken();
+    const QString inboundToken = takeActivationToken("initial process");
 
     QApplication app(argc, argv);
     setupIdentity();
@@ -451,10 +455,10 @@ int main(int argc, char *argv[])
 
     QObject::connect(&service, &KDBusService::activateRequested, &controller,
                      [&controller](const QStringList &args, const QString &) {
-                         controller.handleArgs(args, takeActivationToken());
+                         controller.handleArgs(args, takeActivationToken("D-Bus activation or forwarded command line"));
                      });
     QObject::connect(&service, &KDBusService::openRequested, &controller, [&controller](const QList<QUrl> &urls) {
-        controller.handleUrls(urls, takeActivationToken());
+        controller.handleUrls(urls, takeActivationToken("D-Bus Open"));
     });
 
     QTimer::singleShot(0, &controller, [&controller, rawArgs, inboundToken, daemonMode] {

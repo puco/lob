@@ -8,6 +8,10 @@ items by indenting the following lines.
 
 ## Unreleased
 
+- `QT_LOGGING_RULES="lob.activation=true"` logs whether each link arrived with
+  an activation token, to tell apart a focus problem in Lob from one in the
+  app the link came from.
+
 ## 0.5.2 - 2026-11-04
 
 A fix to focus while the daemon runs.
