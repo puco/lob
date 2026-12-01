@@ -144,7 +144,7 @@ Q_SIGNALS:
     void clipboardCopied();
 
 private:
-    void present(const QString &activationToken);
+    void present();
     void hidePicker();
     void checkHeldModifiers();
     void runDecision();

@@ -25,6 +25,8 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 
+#include <utility>
+
 Q_LOGGING_CATEGORY(LOG_PICKER, "lob.picker")
 
 namespace Lob
@@ -404,7 +406,7 @@ void PickerController::showPicker(const Link &link, const QString &activationTok
     begin(link, activationToken);
     m_mode = Mode::Picker;
     m_decision = {};
-    present(activationToken);
+    present();
 }
 
 void PickerController::showHold(const Link &link, const QString &activationToken, const Decision &decision)
@@ -421,7 +423,7 @@ void PickerController::showHold(const Link &link, const QString &activationToken
         // Wayland selection ownership requires keyboard focus, even for an
         // automatic copy. Show the surface before setting the clipboard.
         if (decision.action == RuleAction::Copy && m_window && KWindowSystem::isPlatformWayland()) {
-            present(activationToken);
+            present();
             if (m_mode == Mode::Hold && m_window->isActive()) { runDecision(); }
             return;
         }
@@ -430,13 +432,13 @@ void PickerController::showHold(const Link &link, const QString &activationToken
         // case runDecision() falls back to asking and the picker has to appear
         // after all.
         if (m_mode == Mode::Picker) {
-            present(activationToken);
+            present();
         }
         return;
     }
 
     m_mode = Mode::Hold;
-    present(activationToken);
+    present();
     if (m_mode == Mode::Hold) {
         m_holdTimer.start(holdMs());
     }
@@ -458,7 +460,7 @@ void PickerController::begin(const Link &link, const QString &activationToken)
     m_activationToken = activationToken;
 }
 
-void PickerController::present(const QString &activationToken)
+void PickerController::present()
 {
     m_showTimer.start();
     Q_EMIT contextChanged();
@@ -505,16 +507,20 @@ void PickerController::present(const QString &activationToken)
             Qt::SingleShotConnection);
     }
 
+    // A mapped exclusive layer already receives the keyboard, so a hold bar
+    // that will open a browser does not ask to be activated. The link's token
+    // is meant to activate one surface, and that surface is the browser's:
+    // KWin happens to accept a token twice, but a compositor is free not to.
+    const bool browserHold = m_mode == Mode::Hold && m_decision.action == RuleAction::Open;
     m_window->show();
+    if (browserHold && m_usingLayerShell && KWindowSystem::isPlatformWayland()) {
+        return;
+    }
 
-    if (!activationToken.isEmpty()) {
-        KWindowSystem::setCurrentXdgActivationToken(activationToken);
+    if (KWindowSystem::isPlatformWayland() && !m_activationToken.isEmpty()) {
+        KWindowSystem::setCurrentXdgActivationToken(std::exchange(m_activationToken, {}));
     }
     KWindowSystem::activateWindow(m_window);
-    // The hold bar keeps the link's token for the browser; see startLaunch().
-    if (m_mode != Mode::Hold) {
-        m_activationToken.clear();
-    }
 }
 
 void PickerController::checkHeldModifiers()
@@ -626,7 +632,10 @@ void PickerController::startLaunch(const Target &target, bool privateWindow, Mem
     // from an earlier picker or none at all, and leave the browser behind.
     // After a choice in the picker that keypress is the newest interaction,
     // so the launcher mints from it instead.
-    const QString token = m_mode == Mode::Picker ? QString() : m_activationToken;
+    QString token = std::exchange(m_activationToken, {});
+    if (m_mode == Mode::Picker) {
+        token.clear();
+    }
 
     m_holdTimer.stop();
     m_launchStalled = false;
@@ -648,7 +657,7 @@ void PickerController::startLaunch(const Target &target, bool privateWindow, Mem
             if (result.outcome == LaunchResult::Failed) {
                 guard->m_error = result.error;
                 guard->m_mode = Mode::Picker;
-                guard->present(guard->m_activationToken);
+                guard->present();
                 Q_EMIT guard->errorOccurred(result.error);
                 return;
             }

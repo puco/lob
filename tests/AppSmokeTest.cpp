@@ -236,8 +236,19 @@ private Q_SLOTS:
         QVERIFY(urls.contains(QStringLiteral("https://second.example/")));
     }
 
+    void forwardedLinkKeepsItsActivationToken_data()
+    {
+        QTest::addColumn<bool>("visibleHold");
+        QTest::newRow("immediate") << false;
+        QTest::newRow("layer-shell countdown") << true;
+    }
+
     void forwardedLinkKeepsItsActivationToken()
     {
+        QFETCH(bool, visibleHold);
+        if (visibleHold && qEnvironmentVariableIsEmpty("LOB_TEST_COMPOSITOR")) {
+            QSKIP("needs a disposable Wayland compositor");
+        }
         // With a daemon running, a click reaches it through a second process
         // started from Exec=, and the token has to survive the hop. It once
         // did not: main() took the token out of the environment before
@@ -255,10 +266,21 @@ private Q_SLOTS:
         desktop.close();
         QFile rules(config + QStringLiteral("/rules.json"));
         QVERIFY(rules.open(QIODevice::WriteOnly));
-        rules.write("{\"version\":1,\"holdMs\":0,\"fallbackTarget\":\"lob-test-browser.desktop\"}");
+        rules.write("{\"version\":1,\"holdMs\":");
+        rules.write(visibleHold ? "500" : "0");
+        rules.write(",\"rules\":[{\"match\":\"host\",\"pattern\":\"forwarded.example\",\"action\":\"open\","
+                    "\"target\":\"lob-test-browser.desktop\",\"remembered\":true,\"targetVersion\":2}]}");
         rules.close();
         auto env = environment();
         env.insert(QStringLiteral("LOB_TEST_OUTPUT"), home.filePath(QStringLiteral("forwarded.jsonl")));
+
+        if (visibleHold) {
+            env.remove(QStringLiteral("LOB_NO_LAYERSHELL"));
+            env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("wayland"));
+            // Observe the outgoing activation request itself. A spent token
+            // still looks perfectly good to a launcher that only sees a string.
+            env.insert(QStringLiteral("WAYLAND_DEBUG"), QStringLiteral("client"));
+        }
 
         QProcess daemon;
         daemon.setProcessEnvironment(env);
@@ -279,11 +301,21 @@ private Q_SLOTS:
         QVERIFY(forwarder.waitForFinished(10000));
         QCOMPARE(forwarder.exitCode(), 0);
 
-        // The daemon's own account of the launch: off Wayland it neither mints
-        // nor drops a token, so this is exactly what arrived over the bus.
+        // The daemon's own account of the launch. It never mints while it
+        // holds a token that arrived over the bus, so this is exactly what
+        // the forwarder sent.
         QByteArray output;
         QTRY_VERIFY2_WITH_TIMEOUT((output += daemon.readAll()).contains("launching"), output.constData(), 10000);
         QVERIFY2(output.contains("with the token passed in"), output.constData());
+        // That string alone proves too little with a countdown on screen: the
+        // overlay could have submitted the same token for itself first, and a
+        // compositor may treat a token as used once it has activated something.
+        if (visibleHold) {
+            QVERIFY2(output.contains("get_layer_surface"), output.constData());
+            QVERIFY2(output.contains("painted in"), output.constData());
+            QVERIFY2(output.contains("countdown expired"), output.constData());
+            QVERIFY2(!output.contains(".activate(\"forwarded-token\""), output.constData());
+        }
     }
 };
 QTEST_GUILESS_MAIN(AppSmokeTest)
