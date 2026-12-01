@@ -16,11 +16,13 @@ public:
     QList<QSharedPointer<LaunchOperation>> operations;
     QList<QUrl> urls;
     QStringList tokens;
+    QList<MintSerial> mintSerials;
     void launch(const Target &, const QUrl &url, bool, QWindow *, Completion done,
-                const QString &token, QSharedPointer<LaunchOperation> operation) override
+                const QString &token, QSharedPointer<LaunchOperation> operation, MintSerial mintSerial) override
     {
         urls.append(url);
         tokens.append(token);
+        mintSerials.append(mintSerial);
         callbacks.append(done);
         operations.append(operation);
     }
@@ -362,6 +364,27 @@ private Q_SLOTS:
         QCOMPARE(launcher.tokens.first(), QStringLiteral("inbound"));
     }
 
+    void anUntouchedHoldWithoutATokenMintsFromTheCurrentSerial()
+    {
+        // A link that arrives without a token leaves the launcher to mint one.
+        // The overlay's last press is from an earlier link, older than the
+        // click that opened this one, and KWin refuses a token carrying it:
+        // every such link after the first opened behind.
+        RuleStore store;
+        QVERIFY(store.setHoldMs(20));
+        FakeLauncher launcher;
+        PickerController picker(&store, nullptr, &launcher);
+        populate(picker);
+        Decision decision;
+        decision.source = Decision::Source::Memory;
+        decision.action = RuleAction::Open;
+        decision.targetId = QStringLiteral("test.desktop#profile");
+        picker.showHold(Link::plain(url), {}, decision);
+        QTRY_COMPARE(launcher.tokens.size(), 1);
+        QCOMPARE(launcher.tokens.first(), QString());
+        QCOMPARE(launcher.mintSerials.first(), MintSerial::Current);
+    }
+
     void aChoiceInThePickerLeavesTheTokenToTheLauncher()
     {
         // A keypress in the picker is newer than the click that opened it, so
@@ -374,6 +397,7 @@ private Q_SLOTS:
         picker.showPicker(Link::plain(url), QStringLiteral("inbound"));
         picker.choose(0, false, int(MemoryScope::None));
         QCOMPARE(launcher.tokens, QStringList{QString()});
+        QCOMPARE(launcher.mintSerials.first(), MintSerial::LastInput);
 
         launcher.callbacks.first()({});
         Decision decision;
@@ -384,6 +408,8 @@ private Q_SLOTS:
         picker.choose(0, false, int(MemoryScope::None));
         QCOMPARE(launcher.tokens.size(), 2);
         QCOMPARE(launcher.tokens.last(), QString());
+        // The key that interrupted the countdown is the newest press.
+        QCOMPARE(launcher.mintSerials.last(), MintSerial::LastInput);
     }
 
     void watchdogDoesNotAdvanceQueueWhileDispatchIsPending()

@@ -29,6 +29,9 @@ find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS
     StatusNotifierItem)
 
 find_package(LayerShellQt 6.6 REQUIRED)
+# The launcher asks the compositor for its current serial (wl_display.sync),
+# which neither Qt nor KWindowSystem exposes.
+find_package(Wayland REQUIRED COMPONENTS Client)
 
 # Translations. Messages.sh extracts po/lob.pot; a translator drops
 # po/<lang>/lob.po beside it and ki18n_install compiles and installs the
@@ -67,6 +70,7 @@ target_link_libraries(lobcore PUBLIC
     Qt6::Core Qt6::Gui Qt6::Network
     KF6::CoreAddons KF6::I18n KF6::ConfigCore
     KF6::Service KF6::KIOGui KF6::WindowSystem
+    Wayland::Client
 )
 
 add_library(lobui STATIC src/ui/PickerController.cpp src/ui/TargetModel.cpp src/ui/RuleModel.cpp

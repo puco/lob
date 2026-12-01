@@ -12,6 +12,7 @@
 
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSharedPointer>
@@ -20,6 +21,11 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QLoggingCategory>
+#include <qguiapplication_platform.h>
+
+#include <wayland-client.h>
+
+#include <memory>
 
 Q_LOGGING_CATEGORY(LOG_LAUNCHER, "lob.launcher")
 
@@ -53,6 +59,35 @@ constexpr int kMaxSymlinkHops = 16;
 constexpr int kActivationTokenTimeoutMs = 300;
 
 constexpr auto kCommandOption = QLatin1String("--command=");
+
+/// Hands @p done the compositor's current serial, or 0 off Wayland.
+///
+/// wl_display.sync is answered with the display's serial at the time the
+/// compositor handles it, which is at least that of every press it has seen
+/// so far, including the click that opened this link. Qt reads the default
+/// queue on its event thread but dispatches it on the GUI thread, so @p done
+/// runs here, like every other Wayland callback the application sees.
+void currentSerial(std::function<void(quint32)> done)
+{
+    auto *wayland = qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() : nullptr;
+    wl_display *display = wayland ? wayland->display() : nullptr;
+    if (!display) {
+        done(0);
+        return;
+    }
+
+    using Done = std::function<void(quint32)>;
+    static const wl_callback_listener listener = {
+        .done = [](void *data, wl_callback *callback, uint32_t serial) {
+            const std::unique_ptr<Done> done(static_cast<Done *>(data));
+            wl_callback_destroy(callback);
+            (*done)(serial);
+        },
+    };
+    wl_callback *callback = wl_display_sync(display);
+    wl_callback_add_listener(callback, &listener, new Done(std::move(done)));
+    wl_display_flush(display);
+}
 
 } // namespace
 
@@ -250,7 +285,8 @@ void Launcher::launch(const Target &target,
                       QWindow *window,
                       Completion completion,
                       const QString &activationToken,
-                      QSharedPointer<LaunchOperation> operation)
+                      QSharedPointer<LaunchOperation> operation,
+                      MintSerial mintSerial)
 {
     const auto done = [this, completion = std::move(completion)](LaunchResult result) {
         if (result.outcome == LaunchResult::Failed) {
@@ -294,9 +330,9 @@ void Launcher::launch(const Target &target,
         return;
     }
 
-    // The inbound token that raised the picker is single-use and already spent,
-    // so mint a fresh one for the browser. Pass a real app id -- an empty one
-    // makes KWin more likely to reject the token.
+    // No token came in, or the picker window was activated with it, so mint a
+    // fresh one for the browser. Pass a real app id -- an empty one makes KWin
+    // more likely to reject the token.
     const QString appId = QFileInfo(target.storageId).completeBaseName();
 
     auto resolved = QSharedPointer<bool>::create(false);
@@ -314,12 +350,29 @@ void Launcher::launch(const Target &target,
         doLaunch(target, url, privateWindow, token, done);
     };
 
-    // This overload picks up the last input serial itself. That matters for the
-    // hold bar, which nothing was pressed in: passing a serial we looked up per
-    // window would be zero there, and a request carrying a zero or stale serial
-    // is refused, leaving the browser behind everything. Keep the surface mapped
-    // for the roundtrip; the compositor decides whether to grant activation.
-    KWaylandExtras::xdgActivationToken(window, appId).then(this, finish);
+    // Keep the surface mapped for the roundtrips; the compositor decides
+    // whether to grant activation. The timeout below covers both of them.
+    //
+    // MintSerial::Current exists for the hold bar. Qt's last input serial moves
+    // only on a press (and on the very first pointer enter of the process), and
+    // a countdown nobody touched has neither. In a resident daemon the serial
+    // is then left over from whatever link was last chosen by hand, older than
+    // the click that opened this one, and KWin refuses the token. The overlay
+    // holds keyboard focus, which is what entitles it to a token at all; the
+    // current serial says "nothing happened since", which is true.
+    if (mintSerial == MintSerial::Current) {
+        qCDebug(LOG_LAUNCHER) << "minting from the compositor's current serial";
+        QPointer<QWindow> guard(window);
+        currentSerial([this, guard, appId, finish](quint32 serial) {
+            if (!guard || serial == 0) {
+                finish(QString());
+                return;
+            }
+            KWaylandExtras::xdgActivationToken(guard, serial, appId).then(this, finish);
+        });
+    } else {
+        KWaylandExtras::xdgActivationToken(window, appId).then(this, finish);
+    }
 
     QTimer::singleShot(kActivationTokenTimeoutMs, this, [finish] {
         finish(QString());

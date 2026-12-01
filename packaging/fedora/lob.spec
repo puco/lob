@@ -49,6 +49,7 @@ BuildRequires:  cmake(KF6Crash)
 BuildRequires:  cmake(KF6Notifications)
 BuildRequires:  cmake(KF6StatusNotifierItem)
 BuildRequires:  cmake(LayerShellQt)
+BuildRequires:  pkgconfig(wayland-client)
 
 # Needed to run the tests, not to compile: %check starts the real binary, which
 # loads the picker as QML and sets the org.kde.desktop style. Without these the

@@ -28,6 +28,7 @@ pkgbase = lob-git
 	depends = kio
 	depends = layer-shell-qt>=6.6
 	depends = qqc2-desktop-style
+	depends = wayland
 	provides = lob=0.1
 	conflicts = lob
 	source = lob::git+https://github.com/puco/lob.git

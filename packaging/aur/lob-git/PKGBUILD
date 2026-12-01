@@ -12,6 +12,7 @@ depends=(
   'kirigami' 'kirigami-addons' 'ki18n>=6.19' 'kcoreaddons' 'kconfig' 'kdbusaddons'
   'knotifications' 'kwindowsystem>=6.19' 'kiconthemes' 'kcolorscheme' 'kcrash'
   'kstatusnotifieritem' 'kservice' 'kio' 'layer-shell-qt>=6.6' 'qqc2-desktop-style'
+  'wayland'
 )
 makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'git')
 provides=("$_pkgname=${pkgver%%.r*}")

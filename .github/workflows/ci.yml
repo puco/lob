@@ -24,7 +24,7 @@ jobs:
             knotifications kwindowsystem kiconthemes kcolorscheme kcrash \
             kstatusnotifieritem kservice kio layer-shell-qt qqc2-desktop-style \
             appstream desktop-file-utils \
-            sway
+            wayland sway
 
       - uses: actions/checkout@v4
 

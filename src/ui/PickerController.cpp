@@ -627,15 +627,17 @@ void PickerController::startLaunch(const Target &target, bool privateWindow, Mem
 {
     // KWin raises the browser only for a token at least as recent as the last
     // user interaction anywhere. Through the hold bar nothing was touched, so
-    // the link's own token -- carrying the click that opened it -- is the one
-    // that qualifies; one minted here would carry our own last input serial,
-    // from an earlier picker or none at all, and leave the browser behind.
-    // After a choice in the picker that keypress is the newest interaction,
-    // so the launcher mints from it instead.
+    // the link's own token -- carrying the click that opened it -- qualifies,
+    // and forwarding it costs no roundtrip and suits any compositor. After a
+    // choice in the picker that keypress is the newest interaction, so the
+    // launcher mints from it instead.
     QString token = std::exchange(m_activationToken, {});
     if (m_mode == Mode::Picker) {
         token.clear();
     }
+    // When there is nothing to forward and the launcher has to mint, the
+    // serial it may vouch for depends on the same distinction; see MintSerial.
+    const MintSerial mintSerial = m_mode == Mode::Hold ? MintSerial::Current : MintSerial::LastInput;
 
     m_holdTimer.stop();
     m_launchStalled = false;
@@ -665,7 +667,7 @@ void PickerController::startLaunch(const Target &target, bool privateWindow, Mem
                 guard->m_store->remember(scope, remembered, target.id, privateWindow);
             }
             guard->finish();
-        }, token, m_operation);
+        }, token, m_operation, mintSerial);
 }
 
 void PickerController::finish()
