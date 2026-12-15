@@ -19,6 +19,9 @@ items by indenting the following lines.
   now switched on and off in the same list, replacing the separate "Other
   applications" section.
 - `lob --list` says when a target is hidden, renamed or not enabled.
+- The selected cell in the picker uses the colour scheme's selected-text
+  colour. With a bright accent colour its label and digit were light text on
+  a light highlight and could hardly be read.
 - Firefox profiles made in Firefox's own profile switcher (the avatar menu)
   now show up as targets. Firefox keeps those in a separate store and lists
   only one of them in `profiles.ini`, so Lob showed a single Firefox however

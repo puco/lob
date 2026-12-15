@@ -376,6 +376,7 @@ Window {
                         model: picker.targets
 
                         delegate: QQC2.ItemDelegate {
+                            id: cell
                             required property int index
                             required property string label
                             required property string iconName
@@ -412,14 +413,28 @@ Window {
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
                                     font: Kirigami.Theme.smallFont
+                                    // The delegate paints the highlight but a
+                                    // custom contentItem does not inherit the
+                                    // matching text colour. Left at the window
+                                    // text colour, the selected cell -- the one
+                                    // Enter is about to open -- is light text
+                                    // on the scheme's selection colour, which
+                                    // on a bright accent cannot be read.
+                                    color: cell.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                                 }
 
                                 QQC2.Label {
                                     Layout.alignment: Qt.AlignHCenter
                                     visible: shortcut !== ""
                                     text: shortcut
-                                    opacity: 0.6
+                                    // Dimmed against the other label, but less
+                                    // so on the highlight: 60% of the dark
+                                    // selection foreground over a saturated
+                                    // background fades to nothing much sooner
+                                    // than 60% of white over the panel does.
+                                    opacity: cell.highlighted ? 0.8 : 0.6
                                     font: Kirigami.Theme.smallFont
+                                    color: cell.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                                 }
                             }
                         }
