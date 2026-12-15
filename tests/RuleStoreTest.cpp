@@ -257,6 +257,74 @@ private Q_SLOTS:
                     .value(QStringLiteral("keep")).toBool());
     }
 
+    void thePickersArrangementSurvivesARoundTrip()
+    {
+        RuleStore store;
+        QVERIFY(store.setTargetOrder({QStringLiteral("b.desktop"), QStringLiteral("a.desktop#Work")}));
+        QVERIFY(store.setTargetHidden(QStringLiteral("a.desktop#Home"), true));
+        QVERIFY(store.setTargetHidden(QStringLiteral("c.desktop"), true));
+        // Hiding twice is one entry, and showing again removes it.
+        QVERIFY(store.setTargetHidden(QStringLiteral("c.desktop"), true));
+        QVERIFY(store.setTargetHidden(QStringLiteral("a.desktop#Home"), false));
+
+        RuleStore reloaded;
+        QCOMPARE(reloaded.targetOrder(), QStringList({QStringLiteral("b.desktop"), QStringLiteral("a.desktop#Work")}));
+        QCOMPARE(reloaded.hiddenTargets(), QStringList{QStringLiteral("c.desktop")});
+    }
+
+    void addingAnApplicationEnablesItAndRemovingUndoesBoth()
+    {
+        // An added application is an "other handler" like any that registers
+        // for https: found is one list, offered is another. Adding writes both
+        // so it appears, and removing must not leave it enabled for the day
+        // something else makes it discoverable again.
+        RuleStore store;
+        QVERIFY(store.setOtherHandlerEnabled(QStringLiteral("other.desktop"), true));
+        QVERIFY(store.setApplicationAdded(QStringLiteral("chat.desktop"), true));
+        QCOMPARE(store.addedApplications(), QStringList{QStringLiteral("chat.desktop")});
+        QVERIFY(store.enabledOtherHandlers().contains(QStringLiteral("chat.desktop")));
+
+        // Unticking it is not removing it: it stays in the list to tick again.
+        QVERIFY(store.setOtherHandlerEnabled(QStringLiteral("chat.desktop"), false));
+        QCOMPARE(RuleStore().addedApplications(), QStringList{QStringLiteral("chat.desktop")});
+
+        QVERIFY(store.setApplicationAdded(QStringLiteral("chat.desktop"), false));
+        RuleStore reloaded;
+        QVERIFY(reloaded.addedApplications().isEmpty());
+        QCOMPARE(reloaded.enabledOtherHandlers(), QStringList{QStringLiteral("other.desktop")});
+    }
+
+    void aTargetsOwnNameIsKeptUntilItIsCleared()
+    {
+        RuleStore store;
+        QVERIFY(store.setTargetLabel(QStringLiteral("firefox.desktop#work"), QStringLiteral("  Work  ")));
+        QVERIFY(store.setTargetLabel(QStringLiteral("chromium.desktop"), QStringLiteral("Scratch")));
+        // Trimmed on the way in: a label is read by eye, and nobody means the
+        // spaces around it.
+        QCOMPARE(RuleStore().targetLabels().value(QStringLiteral("firefox.desktop#work")), QStringLiteral("Work"));
+
+        // Clearing removes the entry instead of storing an empty name, which
+        // the file's own validation would refuse to read back.
+        QVERIFY(store.setTargetLabel(QStringLiteral("chromium.desktop"), QStringLiteral("   ")));
+        RuleStore reloaded;
+        QCOMPARE(reloaded.targetLabels().size(), 1);
+        QVERIFY(!reloaded.targetLabels().contains(QStringLiteral("chromium.desktop")));
+    }
+
+    void anArrangementThatIsNotAListOfIdsIsRefused()
+    {
+        RuleStore store;
+        QVERIFY(store.setHoldMs(1200));
+        for (const auto &bytes : {QByteArray("{\"targetLabels\":[\"Work\"]}"),
+                                  QByteArray("{\"targetLabels\":{\"firefox.desktop\":\" \"}}"),
+                                  QByteArray("{\"targetOrder\":\"firefox.desktop\"}"), QByteArray("{\"hiddenTargets\":[1]}"),
+                                  QByteArray("{\"addedApplications\":[\"\"]}")}) {
+            writeConfig(bytes);
+            QVERIFY(!store.load());
+            QCOMPARE(store.holdMs(), 1200);
+        }
+    }
+
     void schemaErrorsKeepLastGoodState()
     {
         RuleStore store;

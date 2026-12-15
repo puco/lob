@@ -47,6 +47,21 @@ bool validate(const QJsonObject &root, QList<Rule> &rules, QString &error)
             return bad(key);
         }
     }
+    if (root.contains(QStringLiteral("targetLabels"))) {
+        const auto value = root.value(QStringLiteral("targetLabels"));
+        if (!value.isObject()) {
+            return bad(QStringLiteral("targetLabels (\"target id\": \"label\")"));
+        }
+        const auto labels = value.toObject();
+        for (auto it = labels.constBegin(); it != labels.constEnd(); ++it) {
+            // An empty label is refused rather than read as "no label": a row
+            // with nothing written on it is not what anyone meant, and the way
+            // to say "no label" is to leave the entry out.
+            if (it.key().isEmpty() || !it.value().isString() || it.value().toString().trimmed().isEmpty()) {
+                return bad(QStringLiteral("targetLabels.") + it.key());
+            }
+        }
+    }
     if (root.contains(QStringLiteral("redirectWrappers"))) {
         const auto value = root.value(QStringLiteral("redirectWrappers"));
         if (!value.isObject()) {
@@ -62,7 +77,9 @@ bool validate(const QJsonObject &root, QList<Rule> &rules, QString &error)
     if (root.contains(QStringLiteral("fallbackTarget")) && !root.value(QStringLiteral("fallbackTarget")).isString()) {
         return bad(QStringLiteral("fallbackTarget"));
     }
-    for (const auto &key : {QStringLiteral("trackingParameters"), QStringLiteral("enabledOtherHandlers")}) {
+    for (const auto &key : {QStringLiteral("trackingParameters"), QStringLiteral("enabledOtherHandlers"),
+                            QStringLiteral("targetOrder"), QStringLiteral("hiddenTargets"),
+                            QStringLiteral("addedApplications")}) {
         if (!root.contains(key)) {
             continue;
         }
@@ -233,8 +250,16 @@ void RuleStore::apply(const QJsonObject &root, const QList<Rule> &rules)
     m_trackingParameters = root.contains(QStringLiteral("trackingParameters"))
         ? strings(root.value(QStringLiteral("trackingParameters"))) : UrlSanitizer::defaultTrackingParameters();
     m_enabledOtherHandlers = strings(root.value(QStringLiteral("enabledOtherHandlers")));
+    m_targetOrder = strings(root.value(QStringLiteral("targetOrder")));
+    m_hiddenTargets = strings(root.value(QStringLiteral("hiddenTargets")));
+    m_addedApplications = strings(root.value(QStringLiteral("addedApplications")));
     m_unwrapRedirects = root.value(QStringLiteral("unwrapRedirects")).toBool(true);
     m_resolveShorteners = root.value(QStringLiteral("resolveShorteners")).toBool(false);
+    m_targetLabels.clear();
+    const auto labels = root.value(QStringLiteral("targetLabels")).toObject();
+    for (auto it = labels.constBegin(); it != labels.constEnd(); ++it) {
+        m_targetLabels.insert(it.key(), it.value().toString().trimmed());
+    }
     m_redirectWrappers.clear();
     const auto wrappers = root.value(QStringLiteral("redirectWrappers")).toObject();
     for (auto it = wrappers.constBegin(); it != wrappers.constEnd(); ++it) {
@@ -513,6 +538,10 @@ bool RuleStore::unwrapRedirects() const { return m_unwrapRedirects; }
 bool RuleStore::resolveShorteners() const { return m_resolveShorteners; }
 QMap<QString, QString> RuleStore::redirectWrappers() const { return m_redirectWrappers; }
 QStringList RuleStore::enabledOtherHandlers() const { return m_enabledOtherHandlers; }
+QStringList RuleStore::targetOrder() const { return m_targetOrder; }
+QStringList RuleStore::hiddenTargets() const { return m_hiddenTargets; }
+QStringList RuleStore::addedApplications() const { return m_addedApplications; }
+QMap<QString, QString> RuleStore::targetLabels() const { return m_targetLabels; }
 
 bool RuleStore::setFallbackTargetId(const QString &id)
 {
@@ -540,6 +569,51 @@ bool RuleStore::setOtherHandlerEnabled(const QString &id, bool enabled)
         handlers.append(id);
     }
     auto root = m_root;
+    root.insert(QStringLiteral("enabledOtherHandlers"), QJsonArray::fromStringList(handlers));
+    return writeRoot(root);
+}
+bool RuleStore::setTargetOrder(const QStringList &ids)
+{
+    auto root = m_root;
+    root.insert(QStringLiteral("targetOrder"), QJsonArray::fromStringList(ids));
+    return writeRoot(root);
+}
+bool RuleStore::setTargetHidden(const QString &id, bool hidden)
+{
+    auto targets = m_hiddenTargets;
+    targets.removeAll(id);
+    if (hidden) {
+        targets.append(id);
+    }
+    auto root = m_root;
+    root.insert(QStringLiteral("hiddenTargets"), QJsonArray::fromStringList(targets));
+    return writeRoot(root);
+}
+bool RuleStore::setTargetLabel(const QString &id, const QString &label)
+{
+    auto labels = m_root.value(QStringLiteral("targetLabels")).toObject();
+    const QString trimmed = label.trimmed();
+    if (trimmed.isEmpty()) {
+        labels.remove(id);
+    } else {
+        labels.insert(id, trimmed);
+    }
+    auto root = m_root;
+    root.insert(QStringLiteral("targetLabels"), labels);
+    return writeRoot(root);
+}
+bool RuleStore::setApplicationAdded(const QString &id, bool added)
+{
+    auto applications = m_addedApplications;
+    auto handlers = m_enabledOtherHandlers;
+    applications.removeAll(id);
+    handlers.removeAll(id);
+    if (added) {
+        applications.append(id);
+        handlers.append(id);
+    }
+    auto root = m_root;
+    root.insert(QStringLiteral("addedApplications"), QJsonArray::fromStringList(applications));
     root.insert(QStringLiteral("enabledOtherHandlers"), QJsonArray::fromStringList(handlers));
     return writeRoot(root);
 }

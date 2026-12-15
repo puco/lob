@@ -16,7 +16,9 @@ class RuleStore;
 
 /**
  * Backs the settings window: the two rule sections, the handful of plain
- * settings, and the list of non-browser handlers that are hidden until named.
+ * settings, and the list of what the picker offers -- which rows, in what
+ * order, including the handlers that are not browsers and stay off until
+ * ticked.
  *
  * It holds no copy of anything. Every read comes from the live RuleStore and
  * every write goes back through it, so a file edited outside the window, a
@@ -39,10 +41,12 @@ class SettingsController : public QObject
     /// Every target a rule can name, for the chooser: {id, label, profileName}.
     Q_PROPERTY(QVariantList targets READ targets NOTIFY targetsChanged)
 
-    /// Applications registered for https that are not browsers, with whether
-    /// each is enabled: {id, label, enabled}. Discovered all along and hidden
-    /// until named, which nothing in the UI used to say.
-    Q_PROPERTY(QVariantList otherHandlers READ otherHandlers NOTIFY targetsChanged)
+    /// Every row the picker could show, in the picker's order, shown or not:
+    /// {id, storageId, label, defaultLabel, renamed, iconName, browser, shown,
+    /// added}. The same rows
+    /// the picker builds its list from, so what is ticked here is what is
+    /// there, and the position here is the digit there.
+    Q_PROPERTY(QVariantList pickerEntries READ pickerEntries NOTIFY targetsChanged)
 
     /// Whatever the store last refused, for showing beside the edit that
     /// caused it. Empty when the last write succeeded.
@@ -62,10 +66,30 @@ public:
     void setFallbackTargetId(const QString &id);
 
     QVariantList targets() const;
-    QVariantList otherHandlers() const;
+    QVariantList pickerEntries() const;
     QString lastError() const;
 
-    Q_INVOKABLE void setOtherHandlerEnabled(const QString &id, bool enabled);
+    /// Shows or hides one row of the picker. What that writes depends on the
+    /// row: a browser is listed unless hidden, anything else is unlisted
+    /// unless enabled, and rules.json keeps those as the two lists they are.
+    Q_INVOKABLE void setEntryShown(const QString &id, bool shown);
+
+    /// Gives a row the user's own name, in the picker and everywhere else the
+    /// target is shown. Empty, or the name it already had, puts the discovered
+    /// one back.
+    Q_INVOKABLE void setEntryLabel(const QString &id, const QString &label);
+
+    /// Moves a row one place up (-1) or down (+1) and records the whole order
+    /// as it then stands.
+    Q_INVOKABLE void moveEntry(const QString &id, int delta);
+
+    /// Installed applications that could be added by hand, for the chooser:
+    /// {id, label, iconName, comment}. A function rather than a property: it
+    /// walks every installed application, which is only worth doing when the
+    /// chooser is actually opened.
+    Q_INVOKABLE QVariantList addableApplications() const;
+    Q_INVOKABLE void addApplication(const QString &storageId);
+    Q_INVOKABLE void removeApplication(const QString &storageId);
 
     /// Re-reads what is installed. The window is long-lived compared with the
     /// picker, so a browser installed while it is open has to be reachable
@@ -93,11 +117,13 @@ Q_SIGNALS:
 
 private:
     void setError(const QString &error);
+    QList<Target> entryRows() const;
 
     RuleStore *m_store;
     RuleModel *m_rules;
     RuleModel *m_memories;
     QList<Target> m_targets;
+    QStringList m_addedAtDiscovery;
     QQuickWindow *m_window = nullptr;
     QString m_error;
 };

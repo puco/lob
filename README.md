@@ -242,8 +242,8 @@ Set `"unwrapRedirects": false` to switch all of this off.
 ## Configuration
 
 **Configure Lob…** in the tray menu, or `lob --settings`, opens a window over
-the rules, the remembered choices, the applications that are hidden until
-enabled, and the hold duration. It edits the same `rules.json` described below
+the rules, the remembered choices, what the picker lists and in what order,
+and the hold duration. It edits the same `rules.json` described below
 and is not a replacement for it: the file stays hand-editable, and the window
 says where it is.
 
@@ -274,6 +274,9 @@ than overwriting an edit made elsewhere.
   "stripTracking": true,
   "fallbackTarget": "",
   "enabledOtherHandlers": ["chatgpt.desktop"],
+  "targetOrder": ["firefox.desktop#/home/you/.config/mozilla/firefox/xyz.work", "microsoft-edge.desktop"],
+  "hiddenTargets": ["chromium.desktop"],
+  "targetLabels": { "microsoft-edge.desktop": "Office" },
   "rules": [
     { "match": "hostSuffix", "pattern": "corp.example",
       "action": "open", "target": "microsoft-edge.desktop" },
@@ -329,12 +332,36 @@ answers a link it covers, so that is what goes. When a link is covered by more
 than one, the command says what is still remembered. `lob --explain` names the
 undo command for whichever memory it reports.
 
+### What the picker lists
+
+**Browsers and applications** in the settings window shows every row the
+picker can offer, with a tick box, a rename button and arrows for each. The
+same four things can be written by hand:
+
+- `targetOrder` lists target ids in the order the picker shows them, which is
+  also what its digit keys count. Ids it does not name follow in the built-in
+  order (browsers first, then alphabetical). A new profile of a browser that is
+  named sits with that browser, not at the end.
+- `hiddenTargets` lists target ids the picker leaves out. Hiding is about the
+  list only: a rule or a remembered choice that names a hidden browser still
+  opens it.
+- `targetLabels` maps a target id to a name of your own, shown instead of the
+  discovered one. Rules are unaffected, because they name the id.
+- `addedApplications` lists desktop ids of applications that do not register
+  for `https` but should be available anyway -- **Add Application…** in the
+  window offers every installed one whose `Exec` line takes a URL.
+
+Hiding and naming go by the exact id `lob --list` prints, so they apply to one
+profile and not to the browser's other rows.
+
 ### Other handlers
 
 Applications that register for `https` without being browsers — a chat app
 catching OAuth callbacks, say — are discovered but hidden until listed in
-`enabledOtherHandlers`. They are never filtered out of discovery: whether
-routing a link to one is useful is your call.
+`enabledOtherHandlers`, which is what ticking one in the settings window does.
+The same goes for an application you added yourself. They are never filtered
+out of discovery: whether routing a link to one is useful is your call. Unlike
+a hidden browser, one that is not enabled cannot be named by a rule either.
 
 ## Notes
 

@@ -83,6 +83,31 @@ public:
     QStringList enabledOtherHandlers() const;
     bool setOtherHandlerEnabled(const QString &targetId, bool enabled);
 
+    /// Target ids in the order the picker lists them. Empty means the built-in
+    /// order; an id that is not named sorts after the ones that are.
+    QStringList targetOrder() const;
+    bool setTargetOrder(const QStringList &targetIds);
+
+    /// Target ids the picker leaves out. Unlike a handler that is not enabled,
+    /// a hidden target is still there for a rule or a memory to name.
+    QStringList hiddenTargets() const;
+    bool setTargetHidden(const QString &targetId, bool hidden);
+
+    /// The user's own names for targets, by target id. A name here replaces
+    /// the discovered label wherever a target is shown; ids stay what they are.
+    QMap<QString, QString> targetLabels() const;
+    /// An empty label drops the entry, which is how a target gets its
+    /// discovered name back.
+    bool setTargetLabel(const QString &targetId, const QString &label);
+
+    /// Desktop ids of applications that do not register for links and were
+    /// added by hand. Discovery looks these up by id; like any handler that
+    /// is not a browser, each is only offered once it is enabled too.
+    QStringList addedApplications() const;
+    /// Adding also enables, and removing also disables, in the one write:
+    /// nobody adds an application in order not to see it.
+    bool setApplicationAdded(const QString &storageId, bool added);
+
 Q_SIGNALS:
     void changed();
     void errorOccurred(const QString &message);
@@ -102,6 +127,10 @@ private:
     bool m_resolveShorteners = false;
     QMap<QString, QString> m_redirectWrappers;
     QStringList m_enabledOtherHandlers;
+    QStringList m_targetOrder;
+    QStringList m_hiddenTargets;
+    QStringList m_addedApplications;
+    QMap<QString, QString> m_targetLabels;
     QFileSystemWatcher *m_watcher;
     QTimer m_reloadTimer;
     QJsonObject m_root;

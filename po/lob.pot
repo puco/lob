@@ -289,6 +289,11 @@ msgid ""
 "browser for this link."
 msgstr ""
 
+#: src/ui/SettingsController.cpp
+#, kde-format
+msgid "The picker needs at least one entry to offer."
+msgstr ""
+
 #: qml/Picker.qml
 msgid "via %1"
 msgstr ""
@@ -441,13 +446,43 @@ msgid "Forget this"
 msgstr ""
 
 #: qml/Settings.qml
-msgid "Other applications"
+msgid "Browsers and applications"
 msgstr ""
 
 #: qml/Settings.qml
 msgid ""
-"These register for links without being browsers. They are hidden from the "
-"picker until enabled here."
+"The picker lists what is ticked, in this order, and its number keys follow "
+"it. A rule can still open a browser that is not ticked. Applications that "
+"are not browsers stay off until ticked."
+msgstr ""
+
+#: qml/Settings.qml
+msgid "Show in the picker"
+msgstr ""
+
+#: qml/Settings.qml
+msgctxt "an application that can open links but is not a web browser"
+msgid "not a browser"
+msgstr ""
+
+#: qml/Settings.qml
+msgid "Rename in the picker"
+msgstr ""
+
+#: qml/Settings.qml
+msgid "List this earlier"
+msgstr ""
+
+#: qml/Settings.qml
+msgid "List this later"
+msgstr ""
+
+#: qml/Settings.qml
+msgid "Remove this application"
+msgstr ""
+
+#: qml/Settings.qml
+msgid "Add Application…"
 msgstr ""
 
 #: qml/Settings.qml
@@ -481,4 +516,43 @@ msgstr ""
 
 #: qml/Settings.qml
 msgid "Add"
+msgstr ""
+
+#: qml/Settings.qml
+msgctxt "@title:window"
+msgid "Rename"
+msgstr ""
+
+#: qml/Settings.qml
+msgid ""
+"Shown in the picker instead of “%1”. Rules keep working: they go by the "
+"target, not by its name."
+msgstr ""
+
+#: qml/Settings.qml
+msgid "Rename"
+msgstr ""
+
+#: qml/Settings.qml
+msgid "Use Original Name"
+msgstr ""
+
+#: qml/Settings.qml
+msgctxt "@title:window"
+msgid "Add Application"
+msgstr ""
+
+#: qml/Settings.qml
+msgid ""
+"Any installed application that accepts links can be offered, whether or not "
+"it registers as a browser."
+msgstr ""
+
+#: qml/Settings.qml
+msgid "No application matches"
+msgstr ""
+
+#: qml/Settings.qml
+msgctxt "application name, then what kind of application it is"
+msgid "%1 — %2"
 msgstr ""

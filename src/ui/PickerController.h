@@ -92,9 +92,11 @@ public:
     /// disk all land here.
     Q_INVOKABLE void refreshTargets();
 
-    /// Re-applies the enabledOtherHandlers filter to what discovery last
-    /// found. A configuration change cannot install or remove a browser, so
-    /// it has no business asking the system about them again.
+    /// Re-applies what rules.json says about the list -- which handlers are
+    /// enabled, which rows are hidden, and in what order -- to what discovery
+    /// last found. A configuration change cannot install or remove a browser,
+    /// so it has no business asking the system about them again; the exception
+    /// is a changed list of applications added by hand, which does.
     void refreshEnabledHandlers();
 
     /// Replaces what is routable, filter already applied. refreshTargets() is
@@ -153,6 +155,8 @@ private:
     void finish();
     void watchdogExpired();
     void watchTargetSources(const QList<Target> &targets);
+    /// The rows worth showing out of @p targets, in the user's order.
+    QList<Target> listedTargets(const QList<Target> &targets) const;
     void applyTargets(const QList<Target> &targets);
     bool decisionPredatesProfileIds() const;
 
@@ -163,6 +167,7 @@ private:
 
     QList<Target> m_discovered; // what the system has, before the user's filter
     QList<Target> m_targets; // everything routable; the model lists a subset
+    QStringList m_addedAtDiscovery; // addedApplications as the last discovery saw them
     Link m_link;
     Mode m_mode = Mode::Idle;
     Decision m_decision;

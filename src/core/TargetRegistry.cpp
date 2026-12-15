@@ -15,6 +15,7 @@
 #include <QDir>
 
 #include <algorithm>
+#include <utility>
 
 namespace Lob
 {
@@ -316,9 +317,92 @@ QList<Target> TargetRegistry::withoutRedundantProfiles(const QList<Target> &targ
     return listed;
 }
 
-QList<Target> TargetRegistry::discover(const QString &ownStorageId)
+QList<Target> TargetRegistry::inOrder(const QList<Target> &targets, const QStringList &order)
 {
-    const KService::List services = KApplicationTrader::queryByMimeType(
+    if (order.isEmpty()) {
+        return targets;
+    }
+
+    // Where a target goes: its own place if it is named, else the place of the
+    // first named row of the same browser, else the end. The second case is
+    // what keeps a new profile -- or the profile rows that replace a browser's
+    // single row once it has two -- from landing at the bottom of a list the
+    // user arranged, away from the browser they belong to.
+    const auto rank = [&order](const Target &target) {
+        const int own = order.indexOf(target.id);
+        if (own >= 0) {
+            return std::pair(own, 0);
+        }
+        const QString profilePrefix = target.storageId + QLatin1Char('#');
+        for (int n = 0; n < order.size(); ++n) {
+            if (order.at(n) == target.storageId || order.at(n).startsWith(profilePrefix)) {
+                return std::pair(n, 1);
+            }
+        }
+        return std::pair(int(order.size()), 0);
+    };
+
+    // Stable, so rows that share a rank -- everything not named -- keep the
+    // order discovery gave them, which is the order they had before there was
+    // any arranging at all.
+    QList<Target> sorted = targets;
+    std::stable_sort(sorted.begin(), sorted.end(), [&rank](const Target &a, const Target &b) {
+        return rank(a) < rank(b);
+    });
+    return sorted;
+}
+
+QList<Target> TargetRegistry::withoutHidden(const QList<Target> &targets, const QStringList &hidden)
+{
+    QList<Target> shown = targets;
+    shown.removeIf([&hidden](const Target &target) { return hidden.contains(target.id); });
+    return shown;
+}
+
+QList<Target> TargetRegistry::withLabels(const QList<Target> &targets, const QMap<QString, QString> &labels)
+{
+    if (labels.isEmpty()) {
+        return targets;
+    }
+    QList<Target> labelled = targets;
+    for (Target &target : labelled) {
+        const QString label = labels.value(target.id);
+        if (!label.isEmpty()) {
+            target.label = label;
+        }
+    }
+    return labelled;
+}
+
+bool TargetRegistry::acceptsUrls(const KService::Ptr &service)
+{
+    const QStringList tokens = execTokens(service->exec());
+    return tokens.contains(QLatin1String("%u")) || tokens.contains(QLatin1String("%U"));
+}
+
+KService::List TargetRegistry::addableApplications(const QString &ownStorageId, const QList<Target> &known)
+{
+    KService::List applications = KApplicationTrader::query([&](const KService::Ptr &service) {
+        if (service->noDisplay() || service->exec().isEmpty() || shouldSkip(service, ownStorageId)) {
+            return false;
+        }
+        if (!acceptsUrls(service) || !Launcher::commandIsSafe(execTokens(service->exec()))) {
+            return false;
+        }
+        return std::none_of(known.cbegin(), known.cend(), [&service](const Target &target) {
+            return target.storageId == service->storageId();
+        });
+    });
+    std::sort(applications.begin(), applications.end(), [](const KService::Ptr &a, const KService::Ptr &b) {
+        const int byName = a->name().localeAwareCompare(b->name());
+        return byName != 0 ? byName < 0 : a->storageId() < b->storageId();
+    });
+    return applications;
+}
+
+QList<Target> TargetRegistry::discover(const QString &ownStorageId, const QStringList &addedApplications)
+{
+    KService::List services = KApplicationTrader::queryByMimeType(
         QStringLiteral("x-scheme-handler/https"),
         [&ownStorageId](const KService::Ptr &service) {
             // queryByMimeType applies no filtering of its own beyond this
@@ -333,6 +417,23 @@ QList<Target> TargetRegistry::discover(const QString &ownStorageId)
             }
             return !shouldSkip(service, ownStorageId);
         });
+
+    // Applications added by hand join the same list and are judged by the same
+    // rules from here on: fromServices() still refuses an unsafe Exec line and
+    // still decides browser or not. Only the https registration is waived,
+    // because that is the one thing the user vouched for by adding it.
+    for (const QString &id : addedApplications) {
+        const bool found = std::any_of(services.cbegin(), services.cend(), [&id](const KService::Ptr &service) {
+            return service->storageId() == id;
+        });
+        if (found) {
+            continue;
+        }
+        const KService::Ptr service = KService::serviceByStorageId(id);
+        if (service && !service->exec().isEmpty() && acceptsUrls(service)) {
+            services.append(service);
+        }
+    }
 
     return fromServices(services, ownStorageId);
 }

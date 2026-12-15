@@ -291,6 +291,11 @@ msgid ""
 "browser for this link."
 msgstr "Der eingestellte Browser oder das Profil ist nicht verfügbar oder nicht eindeutig. Wählen Sie einen Browser für diesen Link."
 
+#: src/ui/SettingsController.cpp
+#, kde-format
+msgid "The picker needs at least one entry to offer."
+msgstr "Die Auswahl braucht mindestens einen Eintrag, den sie anbieten kann."
+
 #: qml/Picker.qml
 msgid "via %1"
 msgstr "über %1"
@@ -389,11 +394,6 @@ msgid "(none)"
 msgstr "(keines)"
 
 #: qml/Settings.qml
-msgctxt "browser, profile"
-msgid "%1 — %2"
-msgstr "%1 — %2"
-
-#: qml/Settings.qml
 msgctxt "a target id that is not installed"
 msgid "%1 (not installed)"
 msgstr "%1 (nicht installiert)"
@@ -448,14 +448,44 @@ msgid "Forget this"
 msgstr "Dies vergessen"
 
 #: qml/Settings.qml
-msgid "Other applications"
-msgstr "Andere Anwendungen"
+msgid "Browsers and applications"
+msgstr "Browser und Anwendungen"
 
 #: qml/Settings.qml
 msgid ""
-"These register for links without being browsers. They are hidden from the "
-"picker until enabled here."
-msgstr "Diese registrieren sich für Links, ohne Browser zu sein. Sie bleiben in der Auswahl verborgen, bis sie hier aktiviert werden."
+"The picker lists what is ticked, in this order, and its number keys follow "
+"it. A rule can still open a browser that is not ticked. Applications that "
+"are not browsers stay off until ticked."
+msgstr "Die Auswahl zeigt, was angehakt ist, in dieser Reihenfolge; die Zifferntasten richten sich danach. Eine Regel kann einen nicht angehakten Browser weiterhin öffnen. Anwendungen, die keine Browser sind, bleiben aus, bis sie angehakt werden."
+
+#: qml/Settings.qml
+msgid "Show in the picker"
+msgstr "In der Auswahl anzeigen"
+
+#: qml/Settings.qml
+msgctxt "an application that can open links but is not a web browser"
+msgid "not a browser"
+msgstr "kein Browser"
+
+#: qml/Settings.qml
+msgid "Rename in the picker"
+msgstr "In der Auswahl umbenennen"
+
+#: qml/Settings.qml
+msgid "List this earlier"
+msgstr "Weiter vorn auflisten"
+
+#: qml/Settings.qml
+msgid "List this later"
+msgstr "Weiter hinten auflisten"
+
+#: qml/Settings.qml
+msgid "Remove this application"
+msgstr "Diese Anwendung entfernen"
+
+#: qml/Settings.qml
+msgid "Add Application…"
+msgstr "Anwendung hinzufügen …"
 
 #: qml/Settings.qml
 msgid "Behaviour"
@@ -490,3 +520,41 @@ msgstr "Regel hinzufügen"
 msgid "Add"
 msgstr "Hinzufügen"
 
+#: qml/Settings.qml
+msgctxt "@title:window"
+msgid "Rename"
+msgstr "Umbenennen"
+
+#: qml/Settings.qml
+msgid ""
+"Shown in the picker instead of “%1”. Rules keep working: they go by the "
+"target, not by its name."
+msgstr "Wird in der Auswahl anstelle von „%1“ angezeigt. Regeln funktionieren weiter: Sie richten sich nach dem Ziel, nicht nach seinem Namen."
+
+#: qml/Settings.qml
+msgid "Rename"
+msgstr "Umbenennen"
+
+#: qml/Settings.qml
+msgid "Use Original Name"
+msgstr "Ursprünglichen Namen verwenden"
+
+#: qml/Settings.qml
+msgctxt "@title:window"
+msgid "Add Application"
+msgstr "Anwendung hinzufügen"
+
+#: qml/Settings.qml
+msgid ""
+"Any installed application that accepts links can be offered, whether or not "
+"it registers as a browser."
+msgstr "Jede installierte Anwendung, die Links annimmt, kann angeboten werden, ob sie sich als Browser registriert oder nicht."
+
+#: qml/Settings.qml
+msgid "No application matches"
+msgstr "Keine passende Anwendung"
+
+#: qml/Settings.qml
+msgctxt "application name, then what kind of application it is"
+msgid "%1 — %2"
+msgstr "%1 — %2"

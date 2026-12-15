@@ -56,7 +56,12 @@ int runList()
 {
     QTextStream out(stdout);
 
-    const auto targets = Lob::TargetRegistry::discover(QStringLiteral(LOB_APP_ID ".desktop"));
+    // The store is read for what it says about the list: applications added by
+    // hand, which discovery finds only when told their ids, and what the user
+    // switched off -- so this agrees with the picker rather than with a fresh
+    // install.
+    Lob::RuleStore store;
+    const auto targets = Lob::TargetRegistry::discover(QStringLiteral(LOB_APP_ID ".desktop"), store.addedApplications());
     if (targets.isEmpty()) {
         out << "No https handlers found.\n";
         return 0;
@@ -84,8 +89,15 @@ int runList()
         const bool browser = target.kind == Lob::TargetKind::Browser;
         out << (browser ? "[browser] " : "[other]   ") << target.label << '\n';
         out << "    id:      " << target.id << '\n';
-        if (!listed.contains(target)) {
+        if (const QString label = store.targetLabels().value(target.id); !label.isEmpty()) {
+            out << "    label:   " << label << " (set in settings)\n";
+        }
+        if (!browser && !store.enabledOtherHandlers().contains(target.id)) {
+            out << "    listed:  no -- not a browser, and not enabled in settings\n";
+        } else if (!listed.contains(target)) {
             out << "    listed:  no -- same as " << standsInFor(target) << '\n';
+        } else if (store.hiddenTargets().contains(target.id)) {
+            out << "    listed:  no -- hidden in settings\n";
         }
         out << "    exec:    " << target.execPath << '\n';
         out << "    engine:  " << familyName(target.family) << '\n';

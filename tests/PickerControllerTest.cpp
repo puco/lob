@@ -147,6 +147,79 @@ private Q_SLOTS:
         QCOMPARE(picker.unfilteredCount(), 3);
     }
 
+    void theListFollowsTheUsersOrderAndLeavesOutWhatTheyHid()
+    {
+        RuleStore store;
+        FakeLauncher launcher;
+        PickerController picker(&store, nullptr, &launcher);
+        populateMany(picker); // Firefox — Work, Firefox — Home, Chromium
+
+        const auto labelAt = [&picker](int row) {
+            const QModelIndex index = picker.targetsModel()->index(row, 0);
+            return picker.targetsModel()->data(index, TargetModel::LabelRole).toString()
+                + QLatin1Char('/') + picker.targetsModel()->data(index, TargetModel::ProfileNameRole).toString();
+        };
+
+        // Reordering is a configuration change like any other: it arrives as
+        // the store changing, with nothing rediscovered.
+        QVERIFY(store.setTargetOrder({QStringLiteral("chromium.desktop"), QStringLiteral("firefox.desktop#home"),
+                                      QStringLiteral("firefox.desktop#work")}));
+        picker.refreshEnabledHandlers();
+        QCOMPARE(labelAt(0), QStringLiteral("Chromium/"));
+        QCOMPARE(labelAt(1), QStringLiteral("Firefox/Home"));
+        QCOMPARE(labelAt(2), QStringLiteral("Firefox/Work"));
+        // The digits count rows on screen, so they follow the new order.
+        QCOMPARE(picker.targetsModel()->data(picker.targetsModel()->index(0, 0), TargetModel::ShortcutRole).toString(),
+                 QStringLiteral("1"));
+
+        QVERIFY(store.setTargetHidden(QStringLiteral("firefox.desktop#home"), true));
+        picker.refreshEnabledHandlers();
+        QCOMPARE(picker.targetsModel()->rowCount(), 2);
+        QCOMPARE(labelAt(1), QStringLiteral("Firefox/Work"));
+        // What the search field counts against is what could be listed, and a
+        // hidden row is not among it.
+        QCOMPARE(picker.unfilteredCount(), 2);
+
+        // Hidden is out of the list, not out of reach: a rule or a memory
+        // that names the profile still finds it. This is the difference from
+        // a handler that is not enabled, which resolves to nothing.
+        QCOMPARE(picker.targetById(QStringLiteral("firefox.desktop#home")).id, QStringLiteral("firefox.desktop#home"));
+
+        QVERIFY(store.setTargetHidden(QStringLiteral("firefox.desktop#home"), false));
+        picker.refreshEnabledHandlers();
+        QCOMPARE(picker.targetsModel()->rowCount(), 3);
+        QCOMPARE(labelAt(1), QStringLiteral("Firefox/Home"));
+    }
+
+    void aRenamedTargetShowsItsNewNameAndGetsTheOldOneBack()
+    {
+        RuleStore store;
+        FakeLauncher launcher;
+        PickerController picker(&store, nullptr, &launcher);
+        populateMany(picker); // Firefox — Work, Firefox — Home, Chromium
+
+        const auto labelAt = [&picker](int row) {
+            return picker.targetsModel()->data(picker.targetsModel()->index(row, 0), TargetModel::LabelRole).toString();
+        };
+
+        QVERIFY(store.setTargetLabel(QStringLiteral("chromium.desktop"), QStringLiteral("Scratch")));
+        picker.refreshEnabledHandlers();
+        QCOMPARE(labelAt(2), QStringLiteral("Scratch"));
+        // The name is on the target itself, not only on its cell, so the hold
+        // bar and anything else that names the target says the same thing.
+        QCOMPARE(picker.targetById(QStringLiteral("chromium.desktop")).label, QStringLiteral("Scratch"));
+        // Still found by what it is: the filter also searches the desktop id.
+        picker.setFilter(QStringLiteral("chromium"));
+        QCOMPARE(picker.targetsModel()->rowCount(), 1);
+        picker.setFilter(QString());
+
+        // Clearing the name restores the discovered one without rediscovery:
+        // there is no KSycoca here to rediscover from.
+        QVERIFY(store.setTargetLabel(QStringLiteral("chromium.desktop"), QString()));
+        picker.refreshEnabledHandlers();
+        QCOMPARE(labelAt(2), QStringLiteral("Chromium"));
+    }
+
     void eachLinkStartsUnfiltered()
     {
         RuleStore store;

@@ -242,7 +242,19 @@ void PickerController::setFilter(const QString &text)
 
 int PickerController::unfilteredCount() const
 {
-    return TargetRegistry::withoutRedundantProfiles(m_targets).size();
+    return listedTargets(m_targets).size();
+}
+
+QList<Target> PickerController::listedTargets(const QList<Target> &targets) const
+{
+    // Redundant rows go first, then the user's own arrangement is applied to
+    // what is left -- the same rows, in the same order, that the settings
+    // window shows with a tick box each.
+    const QList<Target> rows = TargetRegistry::withoutRedundantProfiles(targets);
+    if (!m_store) {
+        return rows;
+    }
+    return TargetRegistry::withoutHidden(TargetRegistry::inOrder(rows, m_store->targetOrder()), m_store->hiddenTargets());
 }
 
 void PickerController::refreshTargets()
@@ -252,7 +264,8 @@ void PickerController::refreshTargets()
         return;
     }
 
-    m_discovered = TargetRegistry::discover(QStringLiteral(LOB_APP_ID ".desktop"));
+    m_addedAtDiscovery = m_store ? m_store->addedApplications() : QStringList();
+    m_discovered = TargetRegistry::discover(QStringLiteral(LOB_APP_ID ".desktop"), m_addedAtDiscovery);
 
     // Watching is driven by what exists, not by what the filter lets through:
     // a profile store is worth noticing whether or not its handler is listed
@@ -270,10 +283,24 @@ void PickerController::refreshEnabledHandlers()
         return;
     }
 
+    // The one configuration change that does bear on what exists: an
+    // application added by hand is found by its id, so a different list of
+    // them means asking again. Compared against what the last discovery was
+    // given, so everything else in rules.json still costs no lookup -- and a
+    // test that supplied its own targets is not rediscovered into nothing.
+    if (m_store && m_store->addedApplications() != m_addedAtDiscovery) {
+        refreshTargets();
+        return;
+    }
+
     // Handlers that are not browsers stay hidden until explicitly enabled, but
     // they are never filtered out of discovery -- whether routing a link to one
     // is useful is the user's call, not ours.
-    auto targets = m_discovered;
+    // The user's own names go on here, on the copy, so that m_discovered
+    // keeps what the system said and dropping a name gives the original back
+    // without asking again. Everything downstream -- the cells, the hold bar's
+    // "Opening in ..." -- then reads one label and it is the right one.
+    auto targets = m_store ? TargetRegistry::withLabels(m_discovered, m_store->targetLabels()) : m_discovered;
     if (m_store) {
         const QStringList enabled = m_store->enabledOtherHandlers();
         targets.removeIf([&enabled](const Target &target) {
@@ -298,7 +325,7 @@ void PickerController::applyTargets(const QList<Target> &targets)
     // shows what is worth reading.
     m_targets = targets;
 
-    const QList<Target> listed = TargetRegistry::withoutRedundantProfiles(targets);
+    const QList<Target> listed = listedTargets(targets);
     if (listed == m_model->targets()) {
         return;
     }

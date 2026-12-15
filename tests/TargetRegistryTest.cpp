@@ -176,6 +176,106 @@ private Q_SLOTS:
         QCOMPARE(listed.size(), 3);
     }
 
+    static Target row(const QString &id)
+    {
+        Target target;
+        target.id = id;
+        target.storageId = id.section(QLatin1Char('#'), 0, 0);
+        target.profileKey = id.section(QLatin1Char('#'), 1);
+        return target;
+    }
+    static QStringList ids(const QList<Target> &targets)
+    {
+        QStringList out;
+        for (const auto &target : targets) { out.append(target.id); }
+        return out;
+    }
+
+    void theUsersOrderComesFirstAndTheRestKeepTheirs()
+    {
+        const QList<Target> discovered = {row(QStringLiteral("a.desktop")), row(QStringLiteral("b.desktop")),
+                                          row(QStringLiteral("c.desktop")), row(QStringLiteral("d.desktop"))};
+        // No order is the built-in order, untouched.
+        QCOMPARE(ids(TargetRegistry::inOrder(discovered, {})), ids(discovered));
+        // Named ones lead, as named. An id for something no longer installed
+        // is skipped over, and what was never named follows in the order
+        // discovery gave it.
+        QCOMPARE(ids(TargetRegistry::inOrder(discovered, {QStringLiteral("c.desktop"), QStringLiteral("gone.desktop"),
+                                                           QStringLiteral("a.desktop")})),
+                 QStringList({QStringLiteral("c.desktop"), QStringLiteral("a.desktop"), QStringLiteral("b.desktop"),
+                              QStringLiteral("d.desktop")}));
+    }
+
+    void aProfileNobodyOrderedStaysWithItsBrowser()
+    {
+        // The order was written when Firefox was one row. It now has two
+        // profiles, so its rows are ids the order has never seen -- and they
+        // belong where "Firefox" was, not below everything else.
+        const QStringList order = {QStringLiteral("firefox.desktop"), QStringLiteral("chromium.desktop")};
+        const QList<Target> now = {row(QStringLiteral("chromium.desktop")), row(QStringLiteral("firefox.desktop#home")),
+                                   row(QStringLiteral("firefox.desktop#work"))};
+        QCOMPARE(ids(TargetRegistry::inOrder(now, order)),
+                 QStringList({QStringLiteral("firefox.desktop#home"), QStringLiteral("firefox.desktop#work"),
+                              QStringLiteral("chromium.desktop")}));
+
+        // The same the other way round: a third profile joins the two that
+        // were placed, directly behind the first of them rather than at the end.
+        const QStringList profiles = {QStringLiteral("firefox.desktop#work"), QStringLiteral("chromium.desktop"),
+                                      QStringLiteral("firefox.desktop#home")};
+        const QList<Target> grown = {row(QStringLiteral("chromium.desktop")), row(QStringLiteral("firefox.desktop#home")),
+                                     row(QStringLiteral("firefox.desktop#new")), row(QStringLiteral("firefox.desktop#work"))};
+        QCOMPARE(ids(TargetRegistry::inOrder(grown, profiles)),
+                 QStringList({QStringLiteral("firefox.desktop#work"), QStringLiteral("firefox.desktop#new"),
+                              QStringLiteral("chromium.desktop"), QStringLiteral("firefox.desktop#home")}));
+
+        // A different browser whose id merely starts the same way is not a
+        // profile of this one.
+        const QList<Target> lookalike = {row(QStringLiteral("firefox.desktop-nightly")), row(QStringLiteral("zed.desktop"))};
+        QCOMPARE(ids(TargetRegistry::inOrder(lookalike, {QStringLiteral("zed.desktop"), QStringLiteral("firefox.desktop")})),
+                 QStringList({QStringLiteral("zed.desktop"), QStringLiteral("firefox.desktop-nightly")}));
+    }
+
+    void hidingIsByExactIdAndLeavesTheTargetResolvable()
+    {
+        const QList<Target> targets = {row(QStringLiteral("firefox.desktop#home")), row(QStringLiteral("firefox.desktop#work")),
+                                       row(QStringLiteral("chromium.desktop"))};
+        const auto shown = TargetRegistry::withoutHidden(targets, {QStringLiteral("firefox.desktop#work"),
+                                                                   QStringLiteral("gone.desktop")});
+        QCOMPARE(ids(shown), QStringList({QStringLiteral("firefox.desktop#home"), QStringLiteral("chromium.desktop")}));
+        // Hiding is a statement about the list. A rule that names the hidden
+        // profile resolves against everything discovered, as before.
+        QCOMPARE(TargetRegistry::resolve(targets, QStringLiteral("firefox.desktop#work")).id,
+                 QStringLiteral("firefox.desktop#work"));
+    }
+
+    void aNameOfTheUsersOwnReplacesOnlyTheLabel()
+    {
+        Target work = row(QStringLiteral("firefox.desktop#work"));
+        work.label = QStringLiteral("Firefox — default-release");
+        work.profileName = QStringLiteral("default-release");
+        Target browser = row(QStringLiteral("firefox.desktop"));
+        browser.label = QStringLiteral("Firefox");
+
+        const auto labelled = TargetRegistry::withLabels({browser, work}, {{work.id, QStringLiteral("Work")},
+                                                                           {QStringLiteral("gone.desktop"), QStringLiteral("Gone")}});
+        QCOMPARE(labelled.at(1).label, QStringLiteral("Work"));
+        // The id is what rules name and the profile name is what the filter
+        // still finds it by; neither follows the label.
+        QCOMPARE(labelled.at(1).id, work.id);
+        QCOMPARE(labelled.at(1).profileName, QStringLiteral("default-release"));
+        // Naming a profile is not naming its browser.
+        QCOMPARE(labelled.at(0).label, QStringLiteral("Firefox"));
+    }
+
+    void onlyAnApplicationThatTakesALinkCanBeAdded()
+    {
+        QVERIFY(TargetRegistry::acceptsUrls(desktop(QStringLiteral("takes-urls"), QStringLiteral("/usr/bin/chat %U"))));
+        QVERIFY(TargetRegistry::acceptsUrls(desktop(QStringLiteral("takes-url"), QStringLiteral("/usr/bin/chat --open %u"))));
+        // %f would have KIO download the page and hand over a temporary file.
+        QVERIFY(!TargetRegistry::acceptsUrls(desktop(QStringLiteral("takes-files"), QStringLiteral("/usr/bin/edit %F"))));
+        QVERIFY(!TargetRegistry::acceptsUrls(desktop(QStringLiteral("takes-nothing"), QStringLiteral("/usr/bin/tool"))));
+    }
+
     void legacyMemoriesAreResolvedOnlyWhenUnambiguous()
     {
         Target base;
