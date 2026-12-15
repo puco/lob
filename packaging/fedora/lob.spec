@@ -6,7 +6,7 @@
 # Fedora 42 and later have them.
 
 Name:           lob
-Version:        0.6
+Version:        0.7
 Release:        1%{?dist}
 Summary:        Choose which browser opens each link
 
@@ -112,6 +112,17 @@ PDFs, and refuses URLs carrying embedded credentials.
 %{_userunitdir}/lob.service
 
 %changelog
+* Tue Dec 15 2026 puco <puco@users.noreply.github.com> - 0.7-1
+- The settings window has a "Browsers and applications" section listing every
+  row the picker can show
+- "Add Application…" in that section offers any installed application that
+  accepts links, for ones that do not register as a link handler
+  ("addedApplications" in "rules.json")
+- "lob --list" says when a target is hidden, renamed or not enabled
+- The selected cell in the picker uses the colour scheme's selected-text colour
+- Firefox profiles made in Firefox's own profile switcher (the avatar menu) now
+  show up as targets
+
 * Tue Dec 01 2026 puco <puco@users.noreply.github.com> - 0.6-1
 - A link a rule or a memory opens after the countdown brings the browser to the
   front again

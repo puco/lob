@@ -8,6 +8,11 @@ items by indenting the following lines.
 
 ## Unreleased
 
+## 0.7 - 2026-12-15
+
+Choose what the picker offers: hide, reorder and rename its entries, and add
+applications of your own. Firefox's profile switcher profiles are found too.
+
 - The settings window has a **Browsers and applications** section listing
   every row the picker can show. Each can be hidden, moved up or down -- the
   picker's digit keys follow the order -- and given a name of your own. A
