@@ -16,7 +16,9 @@ struct ProfileInfo {
     bool isDefault = false;
 };
 
-/// Parses <dataDir>/profiles.ini. Returns empty if absent or unreadable.
+/// Parses <dataDir>/profiles.ini, and for each section that stands for a
+/// Firefox profile group, the group's list in <dataDir>/Profile Groups/.
+/// Returns empty if the ini is absent or unreadable.
 QList<ProfileInfo> scanGeckoProfiles(const QString &dataDir);
 
 /// Parses <dataDir>/Local State -> profile.info_cache. Returns empty if absent.

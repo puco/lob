@@ -2,6 +2,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -20,6 +22,66 @@ QString writeFile(const QTemporaryDir &dir, const QString &name, const QByteArra
     }
     file.close();
     return path;
+}
+
+/// Writes a profile-group store the way Firefox does: same table, same
+/// columns, WAL journal. Each pair is {path, name}.
+void writeProfileGroup(const QTemporaryDir &dir, const QString &storeId, const QList<QPair<QString, QString>> &rows)
+{
+    QDir().mkpath(dir.filePath(QStringLiteral("Profile Groups")));
+    const QString connection = QStringLiteral("fixture-") + storeId;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(dir.filePath(QStringLiteral("Profile Groups/") + storeId + QStringLiteral(".sqlite")));
+        if (!db.open()) {
+            qFatal("Could not create profile group fixture");
+        }
+        QSqlQuery query(db);
+        bool ok = query.exec(QStringLiteral("PRAGMA journal_mode=WAL"));
+        ok = ok && query.exec(QStringLiteral(R"(CREATE TABLE "Profiles" (
+              id      INTEGER NOT NULL,
+              path    TEXT NOT NULL UNIQUE,
+              name    TEXT NOT NULL,
+              avatar  TEXT NOT NULL,
+              themeId TEXT NOT NULL,
+              themeFg TEXT NOT NULL,
+              themeBg TEXT NOT NULL,
+              PRIMARY KEY(id)
+            ))"));
+        for (const auto &row : rows) {
+            ok = ok && query.prepare(QStringLiteral("INSERT INTO Profiles (path, name, avatar, themeId, themeFg, themeBg) "
+                                                    "VALUES (?, ?, 'book', 'default-theme@mozilla.org', '#000', '#fff')"));
+            query.addBindValue(row.first);
+            query.addBindValue(row.second);
+            ok = ok && query.exec();
+        }
+        if (!ok) {
+            qFatal("Could not fill profile group fixture");
+        }
+    }
+    QSqlDatabase::removeDatabase(connection);
+}
+
+/// What Firefox 162 leaves in profiles.ini once the profile switcher is in
+/// use: one section for the whole group, named after the profile it started
+/// from and pointing at the one made current last.
+QByteArray groupedProfilesIni(const QByteArray &storeId)
+{
+    return QByteArray(R"([General]
+StartWithLastProfile=1
+Version=2
+
+[Profile0]
+Name=default-release
+IsRelative=1
+Path=jt4IW6EQ.Profile 1
+StoreID=)") + storeId + R"(
+ShowSelector=1
+
+[Install4F96D1932A9F858E]
+Default=jt4IW6EQ.Profile 1
+Locked=1
+)";
 }
 
 } // namespace
@@ -88,6 +150,105 @@ Path=/data/ff/absolute
         QCOMPARE(profiles.size(), 2);
         QCOMPARE(profiles.at(0).key, QDir::cleanPath(dir.path() + QStringLiteral("/abc.relative")));
         QCOMPARE(profiles.at(1).key, QStringLiteral("/data/ff/absolute"));
+    }
+
+    void geckoListsEveryProfileOfAProfileGroup()
+    {
+        // The profile switcher keeps its profiles in an SQLite store and
+        // leaves a single ini section for all of them. Before the store was
+        // read, a second profile made there simply never appeared.
+        QTemporaryDir dir;
+        writeFile(dir, QStringLiteral("profiles.ini"), groupedProfilesIni("ccdd88b0"));
+        writeProfileGroup(dir, QStringLiteral("ccdd88b0"),
+                          {{QStringLiteral("b2of27ls.default-release"), QStringLiteral("Original profile")},
+                           {QStringLiteral("jt4IW6EQ.Profile 1"), QStringLiteral("Freelance")}});
+
+        const auto profiles = scanGeckoProfiles(dir.path());
+        QCOMPARE(profiles.size(), 2);
+
+        QCOMPARE(profiles.at(0).key, QDir::cleanPath(dir.path() + QStringLiteral("/b2of27ls.default-release")));
+        QCOMPARE(profiles.at(0).name, QStringLiteral("Original profile"));
+        QVERIFY(!profiles.at(0).isDefault);
+
+        // The ini section names this one too. It is listed once, under the
+        // name Firefox shows rather than the section's "default-release", and
+        // it is the one the [Install...] section says a bare launch opens.
+        QCOMPARE(profiles.at(1).key, QDir::cleanPath(dir.path() + QStringLiteral("/jt4IW6EQ.Profile 1")));
+        QCOMPARE(profiles.at(1).name, QStringLiteral("Freelance"));
+        QVERIFY(profiles.at(1).isDefault);
+    }
+
+    void geckoKeepsAGroupMemberOutsideTheDataDirAbsolute()
+    {
+        QTemporaryDir dir;
+        writeFile(dir, QStringLiteral("profiles.ini"), groupedProfilesIni("ccdd88b0"));
+        writeProfileGroup(dir, QStringLiteral("ccdd88b0"),
+                          {{QStringLiteral("jt4IW6EQ.Profile 1"), QStringLiteral("Freelance")},
+                           {QStringLiteral("/data/ff/elsewhere"), QStringLiteral("Elsewhere")}});
+
+        const auto profiles = scanGeckoProfiles(dir.path());
+        QCOMPARE(profiles.size(), 2);
+        QCOMPARE(profiles.at(1).key, QStringLiteral("/data/ff/elsewhere"));
+    }
+
+    void geckoFallsBackToTheIniSectionWithoutAUsableGroupStore_data()
+    {
+        QTest::addColumn<QString>("store");
+        QTest::newRow("no store file") << QString();
+        QTest::newRow("not a database") << QStringLiteral("garbage");
+        // Seen on a real machine: a store whose Profiles table has no rows.
+        QTest::newRow("no profiles in it") << QStringLiteral("empty");
+        QTest::newRow("another schema") << QStringLiteral("schema");
+    }
+
+    void geckoFallsBackToTheIniSectionWithoutAUsableGroupStore()
+    {
+        // Whatever is wrong with the store, the profile the ini names must
+        // stay routable: it is what Lob showed before it read stores at all.
+        QFETCH(QString, store);
+
+        QTemporaryDir dir;
+        writeFile(dir, QStringLiteral("profiles.ini"), groupedProfilesIni("ccdd88b0"));
+        if (store == QLatin1String("garbage")) {
+            writeFile(dir, QStringLiteral("Profile Groups/ccdd88b0.sqlite"), "not an sqlite file at all");
+        } else if (store == QLatin1String("empty")) {
+            writeProfileGroup(dir, QStringLiteral("ccdd88b0"), {});
+        } else if (store == QLatin1String("schema")) {
+            writeProfileGroup(dir, QStringLiteral("ccdd88b0"), {});
+            const QString connection = QStringLiteral("fixture-schema");
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+                db.setDatabaseName(dir.filePath(QStringLiteral("Profile Groups/ccdd88b0.sqlite")));
+                QVERIFY(db.open());
+                QSqlQuery query(db);
+                QVERIFY(query.exec(QStringLiteral("DROP TABLE Profiles")));
+                QVERIFY(query.exec(QStringLiteral("CREATE TABLE Profiles (id INTEGER PRIMARY KEY, location TEXT)")));
+                QVERIFY(query.exec(QStringLiteral("INSERT INTO Profiles (location) VALUES ('somewhere')")));
+            }
+            QSqlDatabase::removeDatabase(connection);
+        }
+
+        const auto profiles = scanGeckoProfiles(dir.path());
+        QCOMPARE(profiles.size(), 1);
+        QCOMPARE(profiles.first().key, QDir::cleanPath(dir.path() + QStringLiteral("/jt4IW6EQ.Profile 1")));
+        QCOMPARE(profiles.first().name, QStringLiteral("default-release"));
+        QVERIFY(profiles.first().isDefault);
+    }
+
+    void geckoDoesNotFollowAStoreIdOutOfTheGroupsDirectory()
+    {
+        // The id is spliced into a file name, so one with a path in it must
+        // not open a database somewhere else.
+        QTemporaryDir dir;
+        writeFile(dir, QStringLiteral("profiles.ini"), groupedProfilesIni("../Elsewhere/planted"));
+        writeProfileGroup(dir, QStringLiteral("planted"), {{QStringLiteral("abc.planted"), QStringLiteral("Planted")}});
+        QDir().mkpath(dir.filePath(QStringLiteral("Elsewhere")));
+        QVERIFY(QFile::rename(dir.filePath(QStringLiteral("Profile Groups/planted.sqlite")),
+                              dir.filePath(QStringLiteral("Elsewhere/planted.sqlite"))));
+
+        const auto profiles = scanGeckoProfiles(dir.path());
+        QCOMPARE(profiles.size(), 1);
+        QCOMPARE(profiles.first().name, QStringLiteral("default-release"));
     }
 
     void geckoIgnoresANonExistentDirectory()

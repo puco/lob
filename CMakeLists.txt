@@ -21,7 +21,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS
-    Core Gui Qml Quick QuickControls2 Widgets Network DBus)
+    Core Gui Qml Quick QuickControls2 Widgets Network DBus Sql)
 
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS
     CoreAddons I18n Config Service KIO DBusAddons
@@ -66,8 +66,11 @@ target_compile_definitions(lobcore PUBLIC
     LOB_VERSION="${PROJECT_VERSION}"
 )
 
+# Qt6::Sql is for one read: Firefox keeps the profiles of its profile switcher
+# in an SQLite file (see scanGeckoProfileGroup). The QSQLITE driver ships with
+# qtbase on both Arch and Fedora, so this adds no package to either.
 target_link_libraries(lobcore PUBLIC
-    Qt6::Core Qt6::Gui Qt6::Network
+    Qt6::Core Qt6::Gui Qt6::Network Qt6::Sql
     KF6::CoreAddons KF6::I18n KF6::ConfigCore
     KF6::Service KF6::KIOGui KF6::WindowSystem
     Wayland::Client

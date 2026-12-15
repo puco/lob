@@ -170,7 +170,9 @@ the selection remains available. On Wayland, even a zero-hold copy briefly
 presents a surface to obtain the focus required to own the selection.
 
 Browser/profile changes are discovered automatically. `F5` in the picker
-rescans immediately. Explicit profile IDs remain stable when other profiles are
+rescans immediately. Firefox profiles are found both in `profiles.ini` and in
+the store behind its profile switcher; a profile renamed in the switcher keeps
+its old label until the next rescan. Explicit profile IDs remain stable when other profiles are
 added or removed; a plain desktop ID selects the browser's own default. Old
 remembered desktop IDs are upgraded only when a single profile makes the
 intended choice unambiguous; otherwise Lob asks again.

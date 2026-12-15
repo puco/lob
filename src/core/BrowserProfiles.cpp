@@ -1,5 +1,7 @@
 #include "BrowserProfiles.h"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -7,8 +9,11 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QRegularExpression>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QVariant>
 
 namespace Lob
 {
@@ -54,6 +59,74 @@ QString homeDir()
     return QDir::homePath();
 }
 
+// Firefox's profile switcher (the avatar menu, "selectable profiles") does not
+// add a [ProfileN] section per profile. A whole group of profiles shares one
+// section, which carries a StoreID and whose Path follows whichever profile of
+// the group was made current last; the list itself lives in
+// <dataDir>/Profile Groups/<StoreID>.sqlite, table Profiles. Reading only the
+// ini therefore shows one profile however many the switcher has, under the
+// ini's stale name ("default-release") rather than the one Firefox displays.
+//
+// Paths in that table are relative to the data dir, like the ini's, or absolute
+// when the profile lives elsewhere. Returns empty on any failure -- no such
+// store, no SQLite driver, a schema that has moved on -- and the caller then
+// falls back to what the ini said, which is exactly the pre-switcher behaviour.
+QList<ProfileInfo> scanGeckoProfileGroup(const QString &dataDir, const QString &storeId)
+{
+    // The id becomes part of a file name. Firefox writes eight hex digits;
+    // anything that could walk out of the directory is not an id.
+    static const QRegularExpression plainId(QStringLiteral("^[0-9A-Za-z]+$"));
+    if (!plainId.match(storeId).hasMatch()) {
+        return {};
+    }
+    const QString dbPath = dataDir + QLatin1String("/Profile Groups/") + storeId + QLatin1String(".sqlite");
+    // Checked first because opening a missing file read-only fails anyway, and
+    // this way it fails without the driver logging a warning about it.
+    if (!QFileInfo::exists(dbPath)) {
+        return {};
+    }
+
+    // Connections are process-global and named. The address of a local makes
+    // the name unique to this call without any shared counter, and the
+    // QSqlDatabase and QSqlQuery handles have to be gone before
+    // removeDatabase(), hence the inner scope.
+    QList<ProfileInfo> profiles;
+    const QString connection = QStringLiteral("lob-gecko-profile-group-%1").arg(quintptr(&profiles), 0, 16);
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(dbPath);
+        // Read-only: this is Firefox's file, and it is usually open in a
+        // running Firefox while we look. It is a WAL database, so the newest
+        // rows -- the profile the user created a minute ago -- may exist only
+        // in the -wal file; that rules out copying the .sqlite aside or
+        // opening it immutable, either of which would read a stale list.
+        // Readers do not block on a WAL writer, so the timeout only bounds the
+        // odd case of a store in rollback-journal mode mid-commit.
+        db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=250"));
+        if (db.open()) {
+            QSqlQuery query(db);
+            query.setForwardOnly(true);
+            if (query.exec(QStringLiteral("SELECT path, name FROM Profiles ORDER BY id"))) {
+                while (query.next()) {
+                    const QString path = query.value(0).toString();
+                    if (path.isEmpty()) {
+                        continue;
+                    }
+                    ProfileInfo info;
+                    info.key = QDir::cleanPath(QDir(dataDir).absoluteFilePath(path));
+                    info.name = query.value(1).toString();
+                    if (info.name.isEmpty()) {
+                        info.name = QFileInfo(info.key).fileName();
+                    }
+                    profiles.append(info);
+                }
+            }
+        }
+    }
+    QSqlDatabase::removeDatabase(connection);
+    return profiles;
+}
+
 } // namespace
 
 QList<ProfileInfo> scanGeckoProfiles(const QString &dataDir)
@@ -87,6 +160,18 @@ QList<ProfileInfo> scanGeckoProfiles(const QString &dataDir)
     QList<ProfileInfo> profiles;
     QString legacyDefaultPath;
 
+    // One profile can be reachable twice -- a group's ini section names a
+    // member of that group -- and must become one target, not two with the
+    // same id.
+    const auto append = [&profiles](const ProfileInfo &info) {
+        const bool known = std::any_of(profiles.cbegin(), profiles.cend(), [&info](const ProfileInfo &other) {
+            return other.key == info.key;
+        });
+        if (!known) {
+            profiles.append(info);
+        }
+    };
+
     for (auto it = ini.constBegin(); it != ini.constEnd(); ++it) {
         if (!profileSection.match(it.key()).hasMatch()) {
             continue;
@@ -100,10 +185,25 @@ QList<ProfileInfo> scanGeckoProfiles(const QString &dataDir)
         const bool relative = entry.value(QStringLiteral("IsRelative"), QStringLiteral("1")) != QLatin1String("0");
         const QString absolute = relative ? QDir(dataDir).absoluteFilePath(rawPath) : rawPath;
 
+        // A section with a StoreID stands for a group of profiles. The group's
+        // own list goes first so that its names win: they are the ones the
+        // user typed into Firefox, where the section's Name is whatever the
+        // profile was called before it joined a group.
+        const QString storeId = entry.value(QStringLiteral("StoreID"));
+        if (!storeId.isEmpty()) {
+            const QList<ProfileInfo> group = scanGeckoProfileGroup(dataDir, storeId);
+            for (const ProfileInfo &member : group) {
+                append(member);
+            }
+        }
+
+        // Still added after the group: an unreadable store leaves the section
+        // as the only word on this profile, and a readable one normally lists
+        // it already, which append() then drops.
         ProfileInfo info;
         info.key = QDir::cleanPath(absolute);
         info.name = entry.value(QStringLiteral("Name"), QFileInfo(absolute).fileName());
-        profiles.append(info);
+        append(info);
 
         if (entry.value(QStringLiteral("Default")) == QLatin1String("1")) {
             legacyDefaultPath = rawPath;

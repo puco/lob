@@ -8,6 +8,11 @@ items by indenting the following lines.
 
 ## Unreleased
 
+- Firefox profiles made in Firefox's own profile switcher (the avatar menu)
+  now show up as targets. Firefox keeps those in a separate store and lists
+  only one of them in `profiles.ini`, so Lob showed a single Firefox however
+  many profiles there were. They also carry the name Firefox shows for them.
+
 ## 0.6 - 2026-12-01
 
 The browser comes to the front again after the countdown.
